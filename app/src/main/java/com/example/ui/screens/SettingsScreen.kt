@@ -25,8 +25,10 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -60,6 +62,7 @@ import com.example.ui.theme.HwDecodeGreen
 import com.example.ui.theme.LumaMonoStyle
 import com.example.ui.theme.lumaPressScale
 import com.example.ui.viewmodel.MainViewModel
+import com.example.update.AppUpdateState
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -67,6 +70,7 @@ import java.util.Locale
 fun SettingsScreen(
     settings: UserSettings,
     storageAccess: StorageAccessState,
+    updateState: AppUpdateState,
     viewModel: MainViewModel,
     onRequestAllFilesAccess: () -> Unit,
     onRequestVideoAccess: () -> Unit,
@@ -425,15 +429,33 @@ fun SettingsScreen(
                 }
             }
 
-            // About & Privacy Guarantee
+            // App Updates & About Card
             item {
-                SettingsSectionCard(title = "About Luma Player") {
+                SettingsSectionCard(title = "About & App Updates") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Version", style = MaterialTheme.typography.titleSmall)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Installed Version", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = when (updateState) {
+                                    is AppUpdateState.Checking -> "Checking GitHub Releases…"
+                                    is AppUpdateState.UpToDate -> "Up to date"
+                                    is AppUpdateState.UpdateAvailable -> "v${updateState.release.versionName} available"
+                                    is AppUpdateState.Downloading -> "Downloading update…"
+                                    is AppUpdateState.ReadyToInstall -> "v${updateState.release.versionName} ready to install"
+                                    else -> "Updates directly from GitHub Releases"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = when (updateState) {
+                                    is AppUpdateState.UpToDate -> HwDecodeGreen
+                                    is AppUpdateState.UpdateAvailable, is AppUpdateState.ReadyToInstall -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.primaryContainer
@@ -445,7 +467,30 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    val isChecking = updateState is AppUpdateState.Checking
+                    Button(
+                        onClick = { viewModel.checkForUpdatesManually() },
+                        enabled = !isChecking,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_check_updates_button")
+                    ) {
+                        if (isChecking) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Checking for Updates…")
+                        } else {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Check for Updates")
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         "100% private on-device SQLite library & preferences. Zero ads, zero analytics, zero cloud tracking, and zero artificial video-quality restrictions.",
                         style = MaterialTheme.typography.bodySmall,

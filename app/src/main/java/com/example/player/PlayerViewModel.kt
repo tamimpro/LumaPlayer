@@ -23,6 +23,7 @@ import com.example.data.model.SubtitleTrackOption
 import com.example.data.model.VideoDiagnostics
 import com.example.data.model.VideoTrackOption
 import com.example.data.preferences.UserSettings
+import com.example.util.LumaCrashGuard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -137,82 +138,84 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val current = _uiState.value
 
                 if (player != null) {
-                    val rawPos = player.currentPosition.coerceAtLeast(0L)
-                    val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
-                    val buf = player.bufferedPosition.coerceAtLeast(0L)
-                    val isPlaying = player.isPlaying
-                    val isBuffering = player.playbackState == Player.STATE_BUFFERING
-                    val isSeekable = player.isCurrentMediaItemSeekable
-                    val size = player.videoSize
-                    val vWidth = if (size.width > 0) size.width else current.videoWidth
-                    val vHeight = if (size.height > 0) size.height else current.videoHeight
+                    LumaCrashGuard.safelyRun("playbackTicker") {
+                        val rawPos = player.currentPosition.coerceAtLeast(0L)
+                        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                        val buf = player.bufferedPosition.coerceAtLeast(0L)
+                        val isPlaying = player.isPlaying
+                        val isBuffering = player.playbackState == Player.STATE_BUFFERING
+                        val isSeekable = player.isCurrentMediaItemSeekable
+                        val size = player.videoSize
+                        val vWidth = if (size.width > 0) size.width else current.videoWidth
+                        val vHeight = if (size.height > 0) size.height else current.videoHeight
 
-                    // Keep rapid online/offline skip position steady while remote stream buffers to target
-                    val pendingTarget = pendingSeekTargetMs
-                    val displayPos = if (pendingTarget != null && now <= pendingSeekExpiresAtMs) {
-                        if (!isBuffering && abs(rawPos - pendingTarget) < 1_800L) {
+                        // Keep rapid online/offline skip position steady while remote stream buffers to target
+                        val pendingTarget = pendingSeekTargetMs
+                        val displayPos = if (pendingTarget != null && now <= pendingSeekExpiresAtMs) {
+                            if (!isBuffering && abs(rawPos - pendingTarget) < 1_800L) {
+                                pendingSeekTargetMs = null
+                                rawPos
+                            } else {
+                                pendingTarget
+                            }
+                        } else {
                             pendingSeekTargetMs = null
                             rawPos
-                        } else {
-                            pendingTarget
                         }
-                    } else {
-                        pendingSeekTargetMs = null
-                        rawPos
-                    }
 
-                    // A-B Repeat check
-                    val ptA = current.abPointAMs
-                    val ptB = current.abPointBMs
-                    if (ptA != null && ptB != null && ptB > ptA + 400L && rawPos >= ptB && isSeekable) {
-                        player.seekTo(ptA)
-                    }
+                        // A-B Repeat check
+                        val ptA = current.abPointAMs
+                        val ptB = current.abPointBMs
+                        if (ptA != null && ptB != null && ptB > ptA + 400L && rawPos >= ptB && isSeekable) {
+                            player.seekTo(ptA)
+                        }
 
-                    // Sleep timer countdown
-                    var remainingSleep = current.sleepTimerRemainingMs
-                    if (remainingSleep != null && isPlaying) {
-                        val nextRem = remainingSleep - elapsed
-                        if (nextRem <= 0L) {
+                        // Sleep timer countdown
+                        var remainingSleep = current.sleepTimerRemainingMs
+                        if (remainingSleep != null && isPlaying) {
+                            val nextRem = remainingSleep - elapsed
+                            if (nextRem <= 0L) {
+                                player.pause()
+                                remainingSleep = null
+                                showToast("Sleep timer finished · Playback paused")
+                            } else {
+                                remainingSleep = nextRem
+                            }
+                        }
+
+                        // Sleep at end of video
+                        var sleepEnd = current.sleepAtEndOfVideo
+                        if (sleepEnd && player.playbackState == Player.STATE_ENDED) {
                             player.pause()
-                            remainingSleep = null
-                            showToast("Sleep timer finished · Playback paused")
-                        } else {
-                            remainingSleep = nextRem
+                            sleepEnd = false
+                            showToast("Playback paused at end of video")
                         }
-                    }
 
-                    // Sleep at end of video
-                    var sleepEnd = current.sleepAtEndOfVideo
-                    if (sleepEnd && player.playbackState == Player.STATE_ENDED) {
-                        player.pause()
-                        sleepEnd = false
-                        showToast("Playback paused at end of video")
-                    }
+                        val resolvedCues = PlayerSessionHolder.subtitleSyncController.resolveCuesForPosition(rawPos)
+                        val bufferedPct = player.bufferedPercentage.coerceIn(0, 100)
+                        if (PlayerSessionHolder.diagnostics.value.bufferedPercent != bufferedPct) {
+                            PlayerSessionHolder.updateDiagnostics { it.copy(bufferedPercent = bufferedPct) }
+                        }
 
-                    val resolvedCues = PlayerSessionHolder.subtitleSyncController.resolveCuesForPosition(rawPos)
-                    val bufferedPct = player.bufferedPercentage.coerceIn(0, 100)
-                    if (PlayerSessionHolder.diagnostics.value.bufferedPercent != bufferedPct) {
-                        PlayerSessionHolder.updateDiagnostics { it.copy(bufferedPercent = bufferedPct) }
+                        _uiState.value = current.copy(
+                            title = item?.title ?: player.mediaMetadata.title?.toString() ?: "Luma Player",
+                            isStream = item?.isStream ?: false,
+                            isCurrentItemSeekable = isSeekable,
+                            isPlaying = isPlaying,
+                            isBuffering = isBuffering,
+                            positionMs = displayPos,
+                            durationMs = dur,
+                            bufferedPositionMs = buf,
+                            playbackSpeed = player.playbackParameters.speed,
+                            hasNext = player.hasNextMediaItem(),
+                            hasPrevious = player.hasPreviousMediaItem(),
+                            videoWidth = vWidth,
+                            videoHeight = vHeight,
+                            sleepTimerRemainingMs = remainingSleep,
+                            sleepAtEndOfVideo = sleepEnd,
+                            activeCues = resolvedCues
+                        )
                     }
-
-                    _uiState.value = current.copy(
-                        title = item?.title ?: player.mediaMetadata.title?.toString() ?: "Luma Player",
-                        isStream = item?.isStream ?: false,
-                        isCurrentItemSeekable = isSeekable,
-                        isPlaying = isPlaying,
-                        isBuffering = isBuffering,
-                        positionMs = displayPos,
-                        durationMs = dur,
-                        bufferedPositionMs = buf,
-                        playbackSpeed = player.playbackParameters.speed,
-                        hasNext = player.hasNextMediaItem(),
-                        hasPrevious = player.hasPreviousMediaItem(),
-                        videoWidth = vWidth,
-                        videoHeight = vHeight,
-                        sleepTimerRemainingMs = remainingSleep,
-                        sleepAtEndOfVideo = sleepEnd,
-                        activeCues = resolvedCues
-                    )
                 }
                 delay(200L)
             }
@@ -220,16 +223,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun refreshTracks(player: ExoPlayer) {
-        val extracted = extractTracks(player)
-        _uiState.value = _uiState.value.copy(
-            videoTracks = extracted.videoTracks,
-            isAutoMaxQuality = extracted.isAutoMaxQuality,
-            audioTracks = extracted.audioTracks,
-            audioDisabled = extracted.audioDisabled,
-            activeAudioLanguageCode = extracted.activeAudioLanguageCode,
-            subtitleTracks = extracted.subtitleTracks,
-            subtitlesDisabled = extracted.subtitlesDisabled
-        )
+        LumaCrashGuard.safelyRun("refreshTracks") {
+            val extracted = extractTracks(player)
+            _uiState.value = _uiState.value.copy(
+                videoTracks = extracted.videoTracks,
+                isAutoMaxQuality = extracted.isAutoMaxQuality,
+                audioTracks = extracted.audioTracks,
+                audioDisabled = extracted.audioDisabled,
+                activeAudioLanguageCode = extracted.activeAudioLanguageCode,
+                subtitleTracks = extracted.subtitleTracks,
+                subtitlesDisabled = extracted.subtitlesDisabled
+            )
+        }
     }
 
     fun togglePlayPause() {
@@ -575,20 +580,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun enableBackgroundAudioForSession() {
         PlayerSessionHolder.setBackgroundPlayActive(true)
-        val player = PlayerSessionHolder.activePlayer.value
-        if (player != null && !player.isPlaying && player.playbackState != Player.STATE_ENDED) {
-            player.play()
+        LumaCrashGuard.safelyRun("playForBgAudio") {
+            val player = PlayerSessionHolder.activePlayer.value
+            if (player != null && !player.isPlaying && player.playbackState != Player.STATE_ENDED) {
+                player.play()
+            }
         }
         showToast("Playing in background (this session)")
     }
 
+    fun cancelBackgroundAudioForSession() {
+        val service = PlayerSessionHolder.serviceInstance
+        if (service != null) {
+            service.cancelBackgroundPlay(pausePlayer = false)
+        } else {
+            PlayerSessionHolder.setBackgroundPlayActive(false)
+        }
+        showToast("Background audio turned off")
+    }
+
     fun toggleBackgroundPlayForSession() {
         val next = !PlayerSessionHolder.backgroundPlayActive.value
-        PlayerSessionHolder.setBackgroundPlayActive(next)
-        showToast(
-            if (next) "Background audio on for this session"
-            else "Background audio off"
-        )
+        if (next) {
+            PlayerSessionHolder.setBackgroundPlayActive(true)
+            showToast("Background audio on for this session")
+        } else {
+            cancelBackgroundAudioForSession()
+        }
     }
 
     fun retryPlayback() {

@@ -1,4 +1,4 @@
-name: Build Luma Player v3.0 APK
+name: Build Luma Player v3.1.0 APK
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
       - name: Extract App Version from Gradle
         run: |
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          VERSION_NAME="${VERSION_NAME:-3.0.0}"
+          VERSION_NAME="${VERSION_NAME:-3.1.0}"
           echo "APP_VERSION=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "RELEASE_TAG=v$VERSION_NAME" >> "$GITHUB_ENV"
           echo "APK_FILENAME=LumaPlayer-v$VERSION_NAME.apk" >> "$GITHUB_ENV"
@@ -77,16 +77,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           RELEASE_NOTES=$(cat <<'EOF'
-          ## Luma Player v3.0.0
+          ## Luma Player v3.1.0
 
           ### Highlights
-          - **Universal Video & Audio Format Engine (FFmpeg Built-In)**: Plays virtually all video containers (MP4, MKV, WebM, AVI, MOV, FLV, TS/M2TS, M4V, 3GP, ASF, VOB, RMVB, MXF) and streaming protocols (HTTP/S, HLS, DASH, SmoothStreaming, RTSP), with built-in FFmpeg software decoding for **AC3, E-AC3 (Dolby Digital+), DTS, DTS-HD, TrueHD, MLP, FLAC, ALAC, Opus, Vorbis, WMA, MP2, MP3, AAC, and PCM** audio tracks.
-          - **Lag-Free Online Streaming & Anti-Stall Watchdog**: True bandwidth-adaptive ABR streaming, shared OkHttp connection pool, chunkless HLS start, deadlock-free progressive disk caching, and an automatic 3-tier anti-stall watchdog that recovers frozen streams and decoder deadlocks automatically.
-          - **Minimal Cinema Player HUD & 2× Hold Boost**: Clean, decluttered translucent in-player HUD with one-tap audio track switching, slim Ice Cyan timeline, accurate brightness gestures, and long-press anywhere for instant 2× speed boost.
-          - **Rock-Solid Background Audio Playback**: Bound Media3 `MediaController` session, proper notification permission flow before backgrounding, video track suspension while screen-off to prevent stalls and save battery, and clean task teardown.
-          - **Maximum Anti-Crash & Memory Shield**: HTTP header/URI sanitizers, Coil RAM cap + `onTrimMemory` cleanup, AudioFX HAL crash isolation, automatic HW-to-SW decoder fallback, and one-tap SW Decoder recovery.
+          - **Background Play Cancel Crash Fixed**: Removed unsafe manual `startForegroundService()` calls on `MediaSessionService`, added `onUpdateNotification` and player-teardown crash guards, and added one-tap clean background audio cancellation that restores video playback instantly without crashing.
+          - **Crisp Minimal In-Player Controls**: Upgraded the in-player HUD with frosted obsidian glass pills, stronger edge vignettes, a unified minimal floating bottom dock with clear micro-labels (`Lock`, `Speed`, `BG`, `PiP`, `Aspect`, `Rotate`), and proper `navigationBars` inset padding so controls stay clearly visible and effortless to tap on any video frame.
+          - **In-App GitHub Releases Auto-Updater**: Automatically checks GitHub Releases on app launch when online, adds a **Check for Updates** button in Settings, streams the latest release APK in-app with a silky-smooth animated progress bar & download speed readout, requests Android's "Install unknown apps" permission if needed, and automatically launches the APK installer.
 
-          Download **`LumaPlayer-v3.0.0.apk`** below to install directly on Android 7.0+ (optimized for Android 13–16).
+          Download **`LumaPlayer-v3.1.0.apk`** below to install directly on Android 7.0+ (optimized for Android 13–16).
           EOF
           )
 

@@ -530,7 +530,7 @@ fun AdvancedSettingsScreen(
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text("Reset All Settings", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Restores all playback, buffer, gesture, and theme preferences to v3.0 defaults.",
+                                "Restores all playback, buffer, gesture, and theme preferences to v3.1 defaults.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -558,7 +558,7 @@ fun AdvancedSettingsScreen(
             icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = ErrorRed) },
             title = { Text("Reset All Settings?") },
             text = {
-                Text("This resets theme, buffer tuning, decoder mode, language preferences, and gesture settings back to Luma Player v3.0 defaults. Your playlists and stream bookmarks remain safe.")
+                Text("This resets theme, buffer tuning, decoder mode, language preferences, and gesture settings back to Luma Player v3.1 defaults. Your playlists and stream bookmarks remain safe.")
             },
             confirmButton = {
                 Button(

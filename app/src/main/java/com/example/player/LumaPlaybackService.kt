@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.app.ServiceCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
@@ -368,6 +369,7 @@ class LumaPlaybackService : MediaSessionService() {
         if (videoRenderingSuspended == suspended) return
         videoRenderingSuspended = suspended
         LumaCrashGuard.safelyRun("setVideoRenderingSuspended") {
+            if (exoPlayer == null) return@safelyRun
             val selector = trackSelector ?: return@safelyRun
             selector.setParameters(
                 selector.buildUponParameters()
@@ -376,11 +378,41 @@ class LumaPlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * Safely cancels background audio playback without triggering Android 12+ foreground service
+     * timeout crashes or leaving video tracks disabled.
+     */
+    fun cancelBackgroundPlay(pausePlayer: Boolean) {
+        PlayerSessionHolder.setBackgroundPlayActive(false)
+        setVideoRenderingSuspended(false)
+        if (pausePlayer) {
+            persistCurrentProgress()
+            LumaCrashGuard.safelyRun("pauseOnCancelBg") {
+                exoPlayer?.pause()
+            }
+            LumaCrashGuard.safelyRun("stopForegroundOnCancelBg") {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            }
+        }
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
         return mediaSession
     }
 
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        // Shield against Android 12–16 ForegroundServiceStartNotAllowedException / SecurityException
+        // when canceling or dismissing background playback notifications rapidly
+        LumaCrashGuard.safelyRun("onUpdateNotification") {
+            super.onUpdateNotification(session, startInForegroundRequired)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_BACKGROUND) {
+            cancelBackgroundPlay(pausePlayer = true)
+            return START_NOT_STICKY
+        }
         loadPendingRequestIfAny()
         return super.onStartCommand(intent, flags, startId)
     }
@@ -388,17 +420,25 @@ class LumaPlaybackService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = exoPlayer
         val keepPlayingInBackground = player != null &&
-            player.playWhenReady &&
-            player.playbackState != Player.STATE_ENDED &&
-            PlayerSessionHolder.backgroundPlayActive.value
+            LumaCrashGuard.safely("checkBgOnTaskRemoved", false) {
+                player.playWhenReady &&
+                    player.playbackState != Player.STATE_ENDED &&
+                    PlayerSessionHolder.backgroundPlayActive.value
+            }
         if (!keepPlayingInBackground) {
             persistCurrentProgress()
+            PlayerSessionHolder.setBackgroundPlayActive(false)
+            setVideoRenderingSuspended(false)
             LumaCrashGuard.safelyRun("stopOnTaskRemoved") {
                 player?.pause()
                 player?.stop()
             }
-            PlayerSessionHolder.setBackgroundPlayActive(false)
-            stopSelf()
+            LumaCrashGuard.safelyRun("stopFgOnTaskRemoved") {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            }
+            LumaCrashGuard.safelyRun("stopSelfOnTaskRemoved") {
+                stopSelf()
+            }
         }
     }
 
@@ -406,13 +446,21 @@ class LumaPlaybackService : MediaSessionService() {
         watchdogJob?.cancel()
         recoveryJob?.cancel()
         persistCurrentProgress()
+        // Unregister BEFORE releasing ExoPlayer so ViewModel/SurfaceView never touch a released instance
         PlayerSessionHolder.unregisterPlayer(this)
-        exoPlayer?.removeListener(playerListener)
-        exoPlayer?.removeAnalyticsListener(analyticsListener)
+        val playerToRelease = exoPlayer
+        exoPlayer = null
+        trackSelector = null
+        LumaCrashGuard.safelyRun("detachListeners") {
+            playerToRelease?.removeListener(playerListener)
+            playerToRelease?.removeAnalyticsListener(analyticsListener)
+        }
+        LumaCrashGuard.safelyRun("stopFgOnDestroy") {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
         LumaCrashGuard.safelyRun("releaseSession") { mediaSession?.release() }
         mediaSession = null
-        LumaCrashGuard.safelyRun("releasePlayer") { exoPlayer?.release() }
-        exoPlayer = null
+        LumaCrashGuard.safelyRun("releasePlayer") { playerToRelease?.release() }
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -1168,6 +1216,7 @@ class LumaPlaybackService : MediaSessionService() {
     companion object {
         private const val TAG = "LumaPlaybackService"
         private const val MAX_AUTO_RECOVERIES = 3
+        const val ACTION_STOP_BACKGROUND = "com.example.luma.ACTION_STOP_BACKGROUND"
 
         fun detectHdrLabel(format: Format): String {
             val mime = format.sampleMimeType.orEmpty().lowercase()

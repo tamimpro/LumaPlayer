@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,6 +54,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.ClosedCaption
@@ -72,6 +74,7 @@ import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -115,6 +118,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.text.Cue
@@ -127,8 +131,6 @@ import com.example.ui.theme.AmoledBlack
 import com.example.ui.theme.BoostAmber
 import com.example.ui.theme.CinemaAmber
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.HdrGold
-import com.example.ui.theme.HwDecodeGreen
 import com.example.ui.theme.LumaMonoStyle
 import com.example.ui.theme.LumaMotion
 import com.example.ui.theme.TimelineBufferIce
@@ -142,6 +144,7 @@ import com.example.ui.theme.WarmObsidianHigh
 import com.example.ui.theme.WarmObsidianLow
 import com.example.ui.theme.WarmStoneSecondary
 import com.example.ui.theme.lumaPressScale
+import com.example.util.LumaCrashGuard
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -169,6 +172,7 @@ fun PlayerScreen(
     onNavigateBack: () -> Unit,
     onEnterPip: () -> Unit,
     onEnterBackgroundAudio: () -> Unit,
+    onCancelBackgroundAudio: () -> Unit,
     onPickExternalSubtitle: () -> Unit
 ) {
     val context = LocalContext.current
@@ -296,11 +300,15 @@ fun PlayerScreen(
             DisposableEffect(player, surfaceViewRef) {
                 val sv = surfaceViewRef
                 if (player != null && sv != null) {
-                    player?.setVideoSurfaceView(sv)
+                    LumaCrashGuard.safelyRun("attachSurface") {
+                        player?.setVideoSurfaceView(sv)
+                    }
                 }
                 onDispose {
                     if (player != null && sv != null) {
-                        player?.clearVideoSurfaceView(sv)
+                        LumaCrashGuard.safelyRun("clearSurface") {
+                            player?.clearVideoSurfaceView(sv)
+                        }
                     }
                 }
             }
@@ -309,13 +317,17 @@ fun PlayerScreen(
                 factory = { ctx ->
                     SurfaceView(ctx).apply {
                         surfaceViewRef = this
-                        player?.setVideoSurfaceView(this)
+                        LumaCrashGuard.safelyRun("factoryAttachSurface") {
+                            player?.setVideoSurfaceView(this)
+                        }
                     }
                 },
                 update = { sv ->
                     if (surfaceViewRef !== sv) {
                         surfaceViewRef = sv
-                        player?.setVideoSurfaceView(sv)
+                        LumaCrashGuard.safelyRun("updateAttachSurface") {
+                            player?.setVideoSurfaceView(sv)
+                        }
                     }
                 },
                 modifier = Modifier
@@ -723,10 +735,10 @@ fun PlayerScreen(
             }
         }
 
-        // 9. Minimal Cinema HUD (Airy, Zero-Clutter Controls · Hidden in PiP & Lock Mode)
+        // 9. Minimal High-Visibility Cinema HUD (Crisp Frosted Glass · Hidden in PiP & Lock Mode)
         val showHud = controlsVisible && !uiState.isLocked && !isInPipMode
         if (!isInPipMode) {
-            // 9A. Minimal Top Bar (Title + Quiet Single-Line Spec + 3 Clean Actions)
+            // 9A. Minimal High-Contrast Top Bar (Back + Title/Specs + 3 Crisp Glass Actions)
             AnimatedVisibility(
                 visible = showHud,
                 enter = LumaMotion.hudTopEnter(),
@@ -740,7 +752,7 @@ fun PlayerScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xCC000000), Color(0x55000000), Color.Transparent)
+                                listOf(Color(0xE0000000), Color(0x8A000000), Color.Transparent)
                             )
                         )
                         .clickable(
@@ -749,21 +761,19 @@ fun PlayerScreen(
                             onClick = { bumpHudInteraction() }
                         )
                         .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconButton(
+                    HudCircleButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White,
                         onClick = onNavigateBack,
-                        modifier = Modifier.testTag("player_back_button")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = WarmIvory
-                        )
-                    }
+                        tag = "player_back_button"
+                    )
 
-                    // Title + quiet single-line inline specs (zero boxy pill clutter)
+                    // Title + quiet single-line inline specs (crisp readability on bright or dark video)
                     val subtitleLine = remember(
                         diagnostics.resolutionBadge,
                         diagnostics.hdrFormat,
@@ -801,109 +811,109 @@ fun PlayerScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 6.dp)
+                            .padding(horizontal = 4.dp)
                     ) {
                         Text(
                             text = uiState.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                            color = WarmIvory,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (subtitleLine.isNotBlank()) {
                             Text(
                                 text = subtitleLine,
-                                style = LumaMonoStyle.copy(color = Color(0xB8FFFFFF)),
+                                style = LumaMonoStyle.copy(color = Color(0xDBFFFFFF)),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    // 1. Minimal Audio Language Button (tiny language code shown only when multi-audio or muted)
-                    val showLangChip = uiState.audioTracks.size > 1 || uiState.audioDisabled
-                    if (showLangChip) {
-                        Surface(
-                            onClick = {
-                                bumpHudInteraction()
-                                viewModel.openSheet(ActivePlayerSheet.AUDIO_TRACKS)
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0x40000000),
-                            modifier = Modifier
-                                .height(40.dp)
-                                .lumaPressScale()
-                                .testTag("player_audio_tracks_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Audiotrack,
-                                    contentDescription = "Select audio language",
-                                    tint = if (uiState.audioDisabled) ErrorRed else CinemaAmber,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = uiState.activeAudioLanguageCode ?: "AUD",
-                                    style = LumaMonoStyle.copy(
-                                        color = if (uiState.audioDisabled) ErrorRed else WarmIvory,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                )
+                    // 1. Crisp Audio Track Pill (always easy to see & tap)
+                    val langCode = uiState.activeAudioLanguageCode
+                    val audioLabel = when {
+                        uiState.audioDisabled -> "MUTE"
+                        !langCode.isNullOrBlank() -> langCode
+                        else -> "Audio"
+                    }
+                    Surface(
+                        onClick = {
+                            bumpHudInteraction()
+                            viewModel.openSheet(ActivePlayerSheet.AUDIO_TRACKS)
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xA60C0E13),
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                uiState.audioDisabled -> ErrorRed.copy(alpha = 0.7f)
+                                uiState.audioTracks.size > 1 -> CinemaAmber.copy(alpha = 0.55f)
+                                else -> Color(0x40FFFFFF)
                             }
-                        }
-                    } else {
-                        IconButton(
-                            onClick = {
-                                bumpHudInteraction()
-                                viewModel.openSheet(ActivePlayerSheet.AUDIO_TRACKS)
-                            },
-                            modifier = Modifier.testTag("player_audio_tracks_button")
+                        ),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .lumaPressScale()
+                            .testTag("player_audio_tracks_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 Icons.Rounded.Audiotrack,
-                                contentDescription = "Audio language tracks",
-                                tint = WarmIvory
+                                contentDescription = "Select audio language",
+                                tint = when {
+                                    uiState.audioDisabled -> ErrorRed
+                                    uiState.audioTracks.size > 1 -> CinemaAmber
+                                    else -> Color.White
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = audioLabel,
+                                style = LumaMonoStyle.copy(
+                                    color = if (uiState.audioDisabled) ErrorRed else Color.White,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             )
                         }
                     }
 
-                    // 2. Minimal Subtitles & Quality Button
-                    IconButton(
+                    // 2. Crisp Subtitles & Quality Button
+                    HudCircleButton(
+                        icon = Icons.Rounded.ClosedCaption,
+                        contentDescription = "Quality and subtitles",
+                        tint = if (!uiState.subtitlesDisabled) TimelineIceCyan else Color.White,
+                        highlighted = !uiState.subtitlesDisabled,
+                        highlightBorder = TimelineIceCyan,
                         onClick = {
                             bumpHudInteraction()
                             viewModel.openSheet(ActivePlayerSheet.TRACKS)
                         },
-                        modifier = Modifier.testTag("player_tracks_button")
-                    ) {
-                        Icon(
-                            Icons.Rounded.ClosedCaption,
-                            contentDescription = "Quality and subtitles",
-                            tint = if (!uiState.subtitlesDisabled) TimelineIceCyan else WarmIvory
-                        )
-                    }
+                        tag = "player_tracks_button"
+                    )
 
-                    // 3. Minimal More / Tools Button (EQ, Boost, Sleep Timer, A-B Repeat, Diagnostics)
-                    IconButton(
+                    // 3. Crisp More / Tools Button (EQ, Boost, Sleep Timer, A-B Repeat, Diagnostics)
+                    val fxActive = audioFxState.eqEnabled || audioFxState.boostPercent > 0
+                    HudCircleButton(
+                        icon = Icons.Rounded.MoreVert,
+                        contentDescription = "More playback tools",
+                        tint = if (fxActive) CinemaAmber else Color.White,
+                        highlighted = fxActive,
+                        highlightBorder = CinemaAmber,
                         onClick = {
                             bumpHudInteraction()
                             viewModel.openSheet(ActivePlayerSheet.TOOLS)
                         },
-                        modifier = Modifier.testTag("player_tools_button")
-                    ) {
-                        Icon(
-                            Icons.Rounded.MoreVert,
-                            contentDescription = "More playback tools",
-                            tint = if (audioFxState.eqEnabled || audioFxState.boostPercent > 0) CinemaAmber else WarmIvory
-                        )
-                    }
+                        tag = "player_tools_button"
+                    )
                 }
             }
 
-            // 9B. Minimal Frosted-Glass Center Transport Controls
+            // 9B. Crisp Minimal Frosted-Glass Center Transport Controls
             AnimatedVisibility(
                 visible = showHud,
                 enter = LumaMotion.hudCenterEnter(),
@@ -912,37 +922,43 @@ fun PlayerScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(22.dp)
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
                     if (uiState.hasPrevious) {
-                        IconButton(
+                        Surface(
                             onClick = {
                                 bumpHudInteraction()
                                 viewModel.skipPrevious()
                             },
+                            shape = CircleShape,
+                            color = Color(0xA60C0E13),
+                            border = BorderStroke(1.dp, Color(0x45FFFFFF)),
                             modifier = Modifier
                                 .size(48.dp)
                                 .lumaPressScale(0.92f)
-                                .clip(CircleShape)
-                                .background(Color(0x4A000000))
                         ) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous video", tint = WarmIvory, modifier = Modifier.size(26.dp))
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous video", tint = Color.White, modifier = Modifier.size(26.dp))
+                            }
                         }
                     }
 
-                    IconButton(
+                    Surface(
                         onClick = {
                             bumpHudInteraction()
                             viewModel.seekBy(-settings.doubleTapSkipSeconds * 1000L)
                         },
+                        shape = CircleShape,
+                        color = Color(0xA60C0E13),
+                        border = BorderStroke(1.dp, Color(0x4DFFFFFF)),
                         modifier = Modifier
-                            .size(50.dp)
+                            .size(54.dp)
                             .lumaPressScale(0.92f)
-                            .clip(CircleShape)
-                            .background(Color(0x4A000000))
                             .testTag("player_rewind_button")
                     ) {
-                        Icon(Icons.Rounded.Replay10, contentDescription = "Skip back", tint = WarmIvory, modifier = Modifier.size(28.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Replay10, contentDescription = "Skip back", tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
                     }
 
                     Surface(
@@ -951,10 +967,10 @@ fun PlayerScreen(
                             viewModel.togglePlayPause()
                         },
                         shape = CircleShape,
-                        color = Color(0x66000000),
-                        border = BorderStroke(1.dp, Color(0x52FFFFFF)),
+                        color = Color(0xC20C0E13),
+                        border = BorderStroke(1.5.dp, Color(0x73FFFFFF)),
                         modifier = Modifier
-                            .size(64.dp)
+                            .size(68.dp)
                             .lumaPressScale(0.92f)
                             .testTag("player_play_pause_button")
                     ) {
@@ -971,46 +987,52 @@ fun PlayerScreen(
                                     imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (playing) "Pause" else "Play",
                                     tint = Color.White,
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(38.dp)
                                 )
                             }
                         }
                     }
 
-                    IconButton(
+                    Surface(
                         onClick = {
                             bumpHudInteraction()
                             viewModel.seekBy(settings.doubleTapSkipSeconds * 1000L)
                         },
+                        shape = CircleShape,
+                        color = Color(0xA60C0E13),
+                        border = BorderStroke(1.dp, Color(0x4DFFFFFF)),
                         modifier = Modifier
-                            .size(50.dp)
+                            .size(54.dp)
                             .lumaPressScale(0.92f)
-                            .clip(CircleShape)
-                            .background(Color(0x4A000000))
                             .testTag("player_forward_button")
                     ) {
-                        Icon(Icons.Rounded.Forward10, contentDescription = "Skip forward", tint = WarmIvory, modifier = Modifier.size(28.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Forward10, contentDescription = "Skip forward", tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
                     }
 
                     if (uiState.hasNext) {
-                        IconButton(
+                        Surface(
                             onClick = {
                                 bumpHudInteraction()
                                 viewModel.skipNext()
                             },
+                            shape = CircleShape,
+                            color = Color(0xA60C0E13),
+                            border = BorderStroke(1.dp, Color(0x45FFFFFF)),
                             modifier = Modifier
                                 .size(48.dp)
                                 .lumaPressScale(0.92f)
-                                .clip(CircleShape)
-                                .background(Color(0x4A000000))
                         ) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next video", tint = WarmIvory, modifier = Modifier.size(26.dp))
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = "Next video", tint = Color.White, modifier = Modifier.size(26.dp))
+                            }
                         }
                     }
                 }
             }
 
-            // 9C. Minimal Bottom Scrim, Sleek Ice Cyan Timeline & Clean Action Strip
+            // 9C. Crisp Bottom Scrim, Ice Cyan Timeline & Minimal Floating Glass Control Dock
             AnimatedVisibility(
                 visible = showHud,
                 enter = LumaMotion.hudBottomEnter(),
@@ -1024,7 +1046,7 @@ fun PlayerScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color(0x80000000), Color(0xDD000000))
+                                listOf(Color.Transparent, Color(0x99000000), Color(0xEB000000))
                             )
                         )
                         .clickable(
@@ -1032,8 +1054,8 @@ fun PlayerScreen(
                             indication = null,
                             onClick = { bumpHudInteraction() }
                         )
-                        .windowInsetsPadding(WindowInsets.displayCutout)
-                        .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp)
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
+                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 14.dp)
                 ) {
                     if (abs(uiState.zoomScale - 1.0f) > 0.05f) {
                         Surface(
@@ -1042,7 +1064,8 @@ fun PlayerScreen(
                                 viewModel.resetZoom()
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x99000000),
+                            color = Color(0xBA0C0E13),
+                            border = BorderStroke(1.dp, CinemaAmber.copy(alpha = 0.55f)),
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
                                 .padding(bottom = 6.dp)
@@ -1079,80 +1102,92 @@ fun PlayerScreen(
                         }
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Single sleek floating glass control dock — ultra minimal yet 100% visible & effortless to tap
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xB30E1016),
+                        border = BorderStroke(1.dp, Color(0x3DFFFFFF)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(
+                            HudDockAction(
+                                icon = Icons.Rounded.Lock,
+                                label = "Lock",
+                                highlighted = false,
                                 onClick = {
                                     bumpHudInteraction()
                                     viewModel.toggleScreenLock()
                                 },
-                                modifier = Modifier.testTag("player_lock_button")
-                            ) {
-                                Icon(Icons.Rounded.Lock, contentDescription = "Lock screen", tint = WarmIvory, modifier = Modifier.size(21.dp))
-                            }
-                            HudActionPill(
-                                text = String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
+                                tag = "player_lock_button",
+                                modifier = Modifier.weight(1f)
+                            )
+                            HudDockAction(
+                                icon = Icons.Rounded.Speed,
+                                label = String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
                                 highlighted = abs(uiState.playbackSpeed - 1.0f) > 0.02f,
                                 onClick = {
                                     bumpHudInteraction()
                                     viewModel.openSheet(ActivePlayerSheet.SPEED)
                                 },
-                                tag = "player_speed_pill"
+                                tag = "player_speed_pill",
+                                modifier = Modifier.weight(1f)
                             )
-                            IconButton(
+                            HudDockAction(
+                                icon = Icons.Rounded.Headphones,
+                                label = if (backgroundPlayActive) "BG On" else "BG",
+                                highlighted = backgroundPlayActive,
                                 onClick = {
                                     bumpHudInteraction()
-                                    onEnterBackgroundAudio()
+                                    if (backgroundPlayActive) {
+                                        onCancelBackgroundAudio()
+                                    } else {
+                                        onEnterBackgroundAudio()
+                                    }
                                 },
-                                modifier = Modifier.testTag("player_bg_audio_button")
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Headphones,
-                                    contentDescription = "Play audio in background",
-                                    tint = if (backgroundPlayActive) CinemaAmber else WarmIvory,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
+                                tag = "player_bg_audio_button",
+                                modifier = Modifier.weight(1f)
+                            )
+                            HudDockAction(
+                                icon = Icons.Rounded.PictureInPictureAlt,
+                                label = "PiP",
+                                highlighted = false,
                                 onClick = {
                                     bumpHudInteraction()
                                     onEnterPip()
                                 },
-                                modifier = Modifier.testTag("player_pip_button")
-                            ) {
-                                Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "Picture in Picture", tint = WarmIvory, modifier = Modifier.size(21.dp))
-                            }
-                            HudActionPill(
-                                text = uiState.aspectRatioMode.shortLabel,
+                                tag = "player_pip_button",
+                                modifier = Modifier.weight(1f)
+                            )
+                            HudDockAction(
+                                icon = Icons.Rounded.AspectRatio,
+                                label = uiState.aspectRatioMode.shortLabel,
                                 highlighted = uiState.aspectRatioMode != AspectRatioMode.FIT,
                                 onClick = {
                                     bumpHudInteraction()
                                     viewModel.cycleAspectRatio()
                                 },
-                                tag = "player_aspect_pill"
+                                tag = "player_aspect_pill",
+                                modifier = Modifier.weight(1f)
                             )
-                            IconButton(
+                            HudDockAction(
+                                icon = Icons.Rounded.ScreenRotation,
+                                label = "Rotate",
+                                highlighted = false,
                                 onClick = {
                                     bumpHudInteraction()
                                     viewModel.cycleOrientation()
                                 },
-                                modifier = Modifier.testTag("player_rotate_button")
-                            ) {
-                                Icon(Icons.Rounded.ScreenRotation, contentDescription = "Rotate orientation", tint = WarmIvory, modifier = Modifier.size(21.dp))
-                            }
+                                tag = "player_rotate_button",
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -1238,6 +1273,7 @@ fun PlayerScreen(
                 backgroundPlayActive = backgroundPlayActive,
                 viewModel = viewModel,
                 onEnterBackgroundAudio = onEnterBackgroundAudio,
+                onCancelBackgroundAudio = onCancelBackgroundAudio,
                 onPickExternalSubtitle = onPickExternalSubtitle
             )
         }
@@ -1345,7 +1381,7 @@ private fun PlayerTimelineRow(
     ) {
         Text(
             text = FormatUtils.formatDuration(positionMs),
-            style = LumaMonoStyle.copy(color = WarmIvory, fontWeight = FontWeight.SemiBold)
+            style = LumaMonoStyle.copy(color = Color.White, fontWeight = FontWeight.SemiBold)
         )
         CinemaTimelineBar(
             positionMs = positionMs,
@@ -1369,8 +1405,8 @@ private fun PlayerTimelineRow(
                 FormatUtils.formatDuration(durationMs)
             },
             style = LumaMonoStyle.copy(
-                color = if (isStream && durationMs <= 0L) ErrorRed else WarmStoneSecondary,
-                fontWeight = FontWeight.Medium
+                color = if (isStream && durationMs <= 0L) ErrorRed else Color(0xE0FFFFFF),
+                fontWeight = FontWeight.SemiBold
             )
         )
     }
@@ -1577,31 +1613,78 @@ private fun CinemaTimelineBar(
 }
 
 @Composable
-private fun HudActionPill(
-    text: String,
-    highlighted: Boolean,
+private fun HudCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color,
     onClick: () -> Unit,
-    tag: String
+    tag: String,
+    highlighted: Boolean = false,
+    highlightBorder: Color = CinemaAmber
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (highlighted) CinemaAmber.copy(alpha = 0.18f) else Color.Transparent,
+        shape = CircleShape,
+        color = Color(0xA60C0E13),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (highlighted) highlightBorder.copy(alpha = 0.65f) else Color(0x40FFFFFF)
+        ),
         modifier = Modifier
-            .height(40.dp)
-            .lumaPressScale()
+            .size(40.dp)
+            .lumaPressScale(0.92f)
             .testTag(tag)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp)
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudDockAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (highlighted) CinemaAmber.copy(alpha = 0.22f) else Color.Transparent,
+        modifier = modifier
+            .height(48.dp)
+            .lumaPressScale(0.94f)
+            .testTag(tag)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 4.dp)
         ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (highlighted) CinemaAmber else Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = text,
-                style = LumaMonoStyle.copy(
-                    color = if (highlighted) CinemaAmber else WarmIvory,
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
                     fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium
-                )
+                ),
+                color = if (highlighted) CinemaAmber else Color(0xEBFFFFFF),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

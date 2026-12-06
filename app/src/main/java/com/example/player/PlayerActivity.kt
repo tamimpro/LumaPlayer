@@ -157,6 +157,7 @@ class PlayerActivity : ComponentActivity() {
                     },
                     onEnterPip = { enterLumaPipMode() },
                     onEnterBackgroundAudio = { enterBackgroundAudioSession() },
+                    onCancelBackgroundAudio = { cancelBackgroundAudioSession() },
                     onPickExternalSubtitle = {
                         LumaCrashGuard.safelyRun("launchSubtitlePicker") {
                             subtitlePickerLauncher.launch(
@@ -235,15 +236,21 @@ class PlayerActivity : ComponentActivity() {
         viewModel.persistProgressNow()
         if (isInPip) return
 
-        if (PlayerSessionHolder.backgroundPlayActive.value) {
-            // Switch to pure audio-only mode while backgrounded (zero GPU/surface stall, zero stutter)
-            PlayerSessionHolder.serviceInstance?.setVideoRenderingSuspended(true)
-            LumaCrashGuard.safelyRun("promoteForegroundOnStop") {
-                ContextCompat.startForegroundService(this, Intent(this, LumaPlaybackService::class.java))
+        val shouldKeepBgPlaying = PlayerSessionHolder.backgroundPlayActive.value &&
+            LumaCrashGuard.safely("checkPlayingOnStop", false) {
+                PlayerSessionHolder.activePlayer.value?.playWhenReady == true
             }
+
+        if (shouldKeepBgPlaying) {
+            // Switch to pure audio-only mode while backgrounded (MediaSessionService handles its own FGS)
+            PlayerSessionHolder.serviceInstance?.setVideoRenderingSuspended(true)
         } else {
-            LumaCrashGuard.safelyRun("pauseOnStop") {
-                PlayerSessionHolder.activePlayer.value?.pause()
+            if (PlayerSessionHolder.backgroundPlayActive.value) {
+                PlayerSessionHolder.serviceInstance?.cancelBackgroundPlay(pausePlayer = true)
+            } else {
+                LumaCrashGuard.safelyRun("pauseOnStop") {
+                    PlayerSessionHolder.activePlayer.value?.pause()
+                }
             }
         }
     }
@@ -277,15 +284,29 @@ class PlayerActivity : ComponentActivity() {
             isPlaying = state.isPlaying,
             autoEnter = false
         )
-        // Promote service while Activity is still foregrounded so Android 12+ always allows FGS
-        LumaCrashGuard.safelyRun("startForegroundForBgAudio") {
-            ContextCompat.startForegroundService(this, Intent(this, LumaPlaybackService::class.java))
+        // Use regular startService + bound MediaController so MediaSessionService manages
+        // startForeground()/stopForeground() internally without ForegroundServiceDidNotStartInTime crashes!
+        LumaCrashGuard.safelyRun("ensurePlaybackServiceStarted") {
+            startService(Intent(this, LumaPlaybackService::class.java))
         }
+        connectMediaController()
         PlayerSessionHolder.serviceInstance?.setVideoRenderingSuspended(true)
         Toast.makeText(this, "Playing audio in background", Toast.LENGTH_SHORT).show()
         LumaCrashGuard.safelyRun("moveTaskToBack") {
             moveTaskToBack(true)
         }
+    }
+
+    private fun cancelBackgroundAudioSession() {
+        suppressAutoPipOnce = false
+        viewModel.cancelBackgroundAudioForSession()
+        val state = viewModel.uiState.value
+        updatePipParams(
+            videoWidth = state.videoWidth,
+            videoHeight = state.videoHeight,
+            isPlaying = state.isPlaying,
+            autoEnter = viewModel.settings.value.autoEnterPip
+        )
     }
 
     override fun onDestroy() {

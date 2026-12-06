@@ -98,6 +98,7 @@ fun PlayerActiveModalSheet(
     backgroundPlayActive: Boolean,
     viewModel: PlayerViewModel,
     onEnterBackgroundAudio: () -> Unit,
+    onCancelBackgroundAudio: () -> Unit,
     onPickExternalSubtitle: () -> Unit
 ) {
     if (uiState.activeSheet == ActivePlayerSheet.NONE) return
@@ -141,6 +142,7 @@ fun PlayerActiveModalSheet(
                     uiState = uiState,
                     backgroundPlayActive = backgroundPlayActive,
                     onEnterBackgroundAudio = onEnterBackgroundAudio,
+                    onCancelBackgroundAudio = onCancelBackgroundAudio,
                     viewModel = viewModel
                 )
                 ActivePlayerSheet.DIAGNOSTICS -> VideoDiagnosticsSheet(
@@ -749,6 +751,7 @@ private fun PlayerToolsSheet(
     uiState: PlayerUiState,
     backgroundPlayActive: Boolean,
     onEnterBackgroundAudio: () -> Unit,
+    onCancelBackgroundAudio: () -> Unit,
     viewModel: PlayerViewModel
 ) {
     SheetHeader(
@@ -784,24 +787,44 @@ private fun PlayerToolsSheet(
                 }
                 Switch(
                     checked = backgroundPlayActive,
-                    onCheckedChange = { viewModel.toggleBackgroundPlayForSession() },
+                    onCheckedChange = {
+                        if (it) viewModel.toggleBackgroundPlayForSession()
+                        else onCancelBackgroundAudio()
+                    },
                     modifier = Modifier.testTag("background_play_switch")
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
-            Button(
-                onClick = onEnterBackgroundAudio,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CinemaAmber,
-                    contentColor = AmoledBlack
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("tools_enter_background_button")
-            ) {
-                Icon(Icons.Rounded.Headphones, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Play in Background Now")
+            if (backgroundPlayActive) {
+                OutlinedButton(
+                    onClick = {
+                        onCancelBackgroundAudio()
+                        viewModel.closeSheet()
+                    },
+                    border = BorderStroke(1.dp, CinemaAmber.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tools_cancel_background_button")
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = null, tint = CinemaAmber, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Cancel Background Audio", color = CinemaAmber)
+                }
+            } else {
+                Button(
+                    onClick = onEnterBackgroundAudio,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CinemaAmber,
+                        contentColor = AmoledBlack
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tools_enter_background_button")
+                ) {
+                    Icon(Icons.Rounded.Headphones, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Play in Background Now")
+                }
             }
         }
     }

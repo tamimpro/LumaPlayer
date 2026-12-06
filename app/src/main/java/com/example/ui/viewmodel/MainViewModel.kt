@@ -1,10 +1,12 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.LumaApplication
 import com.example.data.local.MountedFolderEntity
 import com.example.data.local.PlaylistWithCount
@@ -26,7 +28,12 @@ import com.example.data.preferences.UserSettings
 import com.example.data.repository.FileOpResult
 import com.example.data.repository.StorageAccessState
 import com.example.player.LumaStreamCache
+import com.example.update.AppUpdateManager
+import com.example.update.AppUpdateState
+import com.example.update.GitHubReleaseInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,6 +50,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as LumaApplication
     private val repository = app.libraryRepository
     private val prefs = app.preferencesRepository
+    private val updateManager = AppUpdateManager(application)
 
     val settings: StateFlow<UserSettings> = prefs.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -119,6 +127,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _thumbnailCacheBytes = MutableStateFlow(0L)
     val thumbnailCacheBytes: StateFlow<Long> = _thumbnailCacheBytes.asStateFlow()
 
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
+
+    private var startupUpdateChecked = false
+    private var activeDownloadJob: Job? = null
+    private var pendingInstallAfterPermission = false
+
     val filteredSortedVideos: StateFlow<List<VideoItemEntity>> = combine(
         allVideos,
         searchQuery,
@@ -139,6 +154,166 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshStorageAccessAndScan(silent = true)
+        checkForUpdatesOnLaunch()
+    }
+
+    fun checkForUpdatesOnLaunch() {
+        if (startupUpdateChecked) return
+        startupUpdateChecked = true
+        if (!updateManager.isInternetConnected()) return
+        runUpdateCheck(isManual = false)
+    }
+
+    fun checkForUpdatesManually() {
+        val current = _updateState.value
+        if (current is AppUpdateState.Downloading || current is AppUpdateState.Checking) return
+        if (!updateManager.isInternetConnected()) {
+            _updateState.value = AppUpdateState.Error(
+                message = "No internet connection. Connect to Wi-Fi or mobile data and try again.",
+                isManual = true
+            )
+            return
+        }
+        runUpdateCheck(isManual = true)
+    }
+
+    private fun runUpdateCheck(isManual: Boolean) {
+        viewModelScope.launch {
+            _updateState.value = AppUpdateState.Checking(isManual = isManual)
+            val result = updateManager.fetchLatestRelease()
+            result.fold(
+                onSuccess = { release ->
+                    val currentVer = BuildConfig.VERSION_NAME
+                    if (release != null && AppUpdateManager.isRemoteVersionNewer(release.versionName, currentVer)) {
+                        _updateState.value = AppUpdateState.UpdateAvailable(
+                            release = release,
+                            isManual = isManual
+                        )
+                    } else {
+                        _updateState.value = AppUpdateState.UpToDate(
+                            currentVersion = currentVer,
+                            isManual = isManual
+                        )
+                        if (isManual) {
+                            showBanner("You're on the latest version (v$currentVer)")
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    if (isManual) {
+                        _updateState.value = AppUpdateState.Error(
+                            message = err.localizedMessage?.takeIf { it.isNotBlank() }
+                                ?: "Could not reach GitHub Releases. Please try again.",
+                            isManual = true
+                        )
+                    } else {
+                        _updateState.value = AppUpdateState.Idle
+                    }
+                }
+            )
+        }
+    }
+
+    fun startUpdateDownload(release: GitHubReleaseInfo) {
+        if (activeDownloadJob?.isActive == true) return
+        pendingInstallAfterPermission = false
+        activeDownloadJob = viewModelScope.launch {
+            _updateState.value = AppUpdateState.Downloading(
+                release = release,
+                bytesDownloaded = 0L,
+                totalBytes = release.apkSizeBytes,
+                progress = if (release.apkSizeBytes > 0L) 0f else -1f,
+                speedBytesPerSec = 0L
+            )
+            try {
+                val result = updateManager.downloadReleaseApk(release) { downloaded, total, progress, speed ->
+                    _updateState.value = AppUpdateState.Downloading(
+                        release = release,
+                        bytesDownloaded = downloaded,
+                        totalBytes = total,
+                        progress = progress,
+                        speedBytesPerSec = speed
+                    )
+                }
+                result.fold(
+                    onSuccess = { apkFile ->
+                        val canInstall = updateManager.canInstallUnknownApps()
+                        _updateState.value = AppUpdateState.ReadyToInstall(
+                            release = release,
+                            apkFile = apkFile,
+                            needsInstallPermission = !canInstall
+                        )
+                        if (canInstall) {
+                            val launched = updateManager.launchApkInstaller(apkFile)
+                            if (!launched) {
+                                showBanner("Tap Install Now to open the Android installer")
+                            }
+                        }
+                    },
+                    onFailure = { err ->
+                        _updateState.value = AppUpdateState.Error(
+                            message = err.localizedMessage?.takeIf { it.isNotBlank() }
+                                ?: "Failed to download the update APK.",
+                            isManual = true,
+                            retryRelease = release,
+                            fallbackReleaseUrl = release.releaseHtmlUrl
+                        )
+                    }
+                )
+            } catch (_: CancellationException) {
+                _updateState.value = AppUpdateState.Idle
+            } finally {
+                activeDownloadJob = null
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        updateManager.cancelDownload()
+        activeDownloadJob?.cancel()
+        activeDownloadJob = null
+        pendingInstallAfterPermission = false
+        _updateState.value = AppUpdateState.Idle
+        showBanner("Update download canceled")
+    }
+
+    fun buildUnknownSourcesSettingsIntent(): Intent {
+        pendingInstallAfterPermission = true
+        return updateManager.buildUnknownSourcesSettingsIntent()
+    }
+
+    fun onResumeCheckPendingInstall() {
+        val current = _updateState.value
+        if (current is AppUpdateState.ReadyToInstall) {
+            val canInstall = updateManager.canInstallUnknownApps()
+            _updateState.value = current.copy(needsInstallPermission = !canInstall)
+            if (canInstall && pendingInstallAfterPermission) {
+                pendingInstallAfterPermission = false
+                val launched = updateManager.launchApkInstaller(current.apkFile)
+                if (!launched) {
+                    showBanner("Tap Install Now to run the installer")
+                }
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val current = _updateState.value as? AppUpdateState.ReadyToInstall ?: return
+        val canInstall = updateManager.canInstallUnknownApps()
+        if (!canInstall) {
+            _updateState.value = current.copy(needsInstallPermission = true)
+            return
+        }
+        val launched = updateManager.launchApkInstaller(current.apkFile)
+        if (!launched) {
+            showBanner("Could not launch installer — try opening from GitHub")
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (_updateState.value is AppUpdateState.Downloading) return
+        pendingInstallAfterPermission = false
+        _updateState.value = AppUpdateState.Idle
     }
 
     fun refreshStorageAccessAndScan(silent: Boolean = false) {
@@ -575,7 +750,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resetAllSettingsToDefaults() {
         viewModelScope.launch {
             prefs.resetAllToDefaults()
-            showBanner("All settings restored to v3.0 defaults")
+            showBanner("All settings restored to v3.1 defaults")
         }
     }
 

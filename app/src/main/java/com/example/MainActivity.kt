@@ -85,6 +85,7 @@ import com.example.data.local.VideoItemEntity
 import com.example.data.model.AppThemeMode
 import com.example.player.PlayerActivity
 import com.example.ui.components.AddToPlaylistDialog
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.DeleteVideoConfirmDialog
 import com.example.ui.components.LumaBrandMark
 import com.example.ui.components.MoveVideoDialog
@@ -166,6 +167,7 @@ private fun LumaMainApp(viewModel: MainViewModel) {
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
     val allFilesPromptReason by viewModel.allFilesPromptReason.collectAsStateWithLifecycle()
     val pendingMediaStoreDelete by viewModel.pendingMediaStoreDelete.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var playlistPickerTarget by remember { mutableStateOf<VideoItemEntity?>(null) }
@@ -176,11 +178,12 @@ private fun LumaMainApp(viewModel: MainViewModel) {
     var showQuickCreatePlaylist by remember { mutableStateOf(false) }
     var startupPermissionPromptDismissed by rememberSaveable { mutableStateOf(false) }
 
-    // Automatically refresh permission state & scan local videos whenever returning from Settings
+    // Automatically refresh permission state, scan local videos, and complete pending APK install on return
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshStorageAccessAndScan(silent = true)
+                viewModel.onResumeCheckPendingInstall()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -270,6 +273,12 @@ private fun LumaMainApp(viewModel: MainViewModel) {
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ -> }
+
+    val unknownSourcesPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { _ ->
+        viewModel.onResumeCheckPendingInstall()
+    }
 
     fun ensureNotificationPermissionIfNeeded(background: Boolean) {
         if (background && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -525,6 +534,7 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                             SettingsScreen(
                                 settings = settings,
                                 storageAccess = storageAccess,
+                                updateState = updateState,
                                 viewModel = viewModel,
                                 onRequestAllFilesAccess = { requestAllFilesAccess() },
                                 onRequestVideoAccess = { requestVideoReadAccess() },
@@ -739,4 +749,22 @@ private fun LumaMainApp(viewModel: MainViewModel) {
             onDismiss = { videoInfoTarget = null }
         )
     }
+
+    AppUpdateDialog(
+        state = updateState,
+        onStartDownload = { release -> viewModel.startUpdateDownload(release) },
+        onCancelDownload = { viewModel.cancelUpdateDownload() },
+        onInstallNow = { viewModel.installDownloadedUpdate() },
+        onRequestUnknownSourcesPermission = {
+            runCatching {
+                unknownSourcesPermissionLauncher.launch(viewModel.buildUnknownSourcesSettingsIntent())
+            }
+        },
+        onOpenGitHubReleasePage = { url ->
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
+        },
+        onDismiss = { viewModel.dismissUpdateDialog() }
+    )
 }
