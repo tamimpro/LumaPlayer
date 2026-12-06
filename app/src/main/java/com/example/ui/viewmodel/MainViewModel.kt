@@ -575,7 +575,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resetAllSettingsToDefaults() {
         viewModelScope.launch {
             prefs.resetAllToDefaults()
-            showBanner("All settings restored to v2.0 defaults")
+            showBanner("All settings restored to v3.0 defaults")
         }
     }
 

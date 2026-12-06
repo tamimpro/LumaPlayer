@@ -63,6 +63,7 @@
                 <data android:scheme="file" />
                 <data android:scheme="http" />
                 <data android:scheme="https" />
+                <data android:scheme="rtsp" />
                 <data android:mimeType="video/*" />
             </intent-filter>
             <intent-filter>
@@ -71,11 +72,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="http" />
                 <data android:scheme="https" />
+                <data android:scheme="rtsp" />
                 <data android:pathPattern=".*\\.m3u8" />
                 <data android:pathPattern=".*\\.mpd" />
                 <data android:pathPattern=".*\\.mp4" />
                 <data android:pathPattern=".*\\.mkv" />
                 <data android:pathPattern=".*\\.webm" />
+                <data android:pathPattern=".*\\.ts" />
+                <data android:pathPattern=".*\\.avi" />
+                <data android:pathPattern=".*\\.mov" />
+                <data android:pathPattern=".*\\.flv" />
+                <data android:pathPattern=".*\\.m4v" />
+                <data android:pathPattern=".*\\.3gp" />
             </intent-filter>
         </activity>
 

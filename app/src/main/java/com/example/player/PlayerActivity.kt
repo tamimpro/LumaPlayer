@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -15,11 +16,11 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import android.provider.OpenableColumns
 import android.util.Rational
 import android.view.Display
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -34,27 +35,38 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.example.R
 import com.example.data.model.PlaybackQueueItem
 import com.example.data.model.PlaybackRequest
 import com.example.data.model.PlayerOrientationMode
 import com.example.ui.theme.LumaPlayerTheme
+import com.example.util.LumaCrashGuard
+import com.google.common.util.concurrent.ListenableFuture
 
 class PlayerActivity : ComponentActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
     private var isInPip by mutableStateOf(false)
     private var suppressAutoPipOnce = false
+    private var pendingBackgroundEntry = false
+    private var mediaControllerFuture: ListenableFuture<MediaController>? = null
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ -> }
+    ) { _ ->
+        if (pendingBackgroundEntry) {
+            pendingBackgroundEntry = false
+            completeEnterBackgroundAudioSession()
+        }
+    }
 
     private val subtitlePickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
+            LumaCrashGuard.safelyRun("takeSubUriPermission") {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             viewModel.attachExternalSubtitle(uri)
@@ -77,9 +89,12 @@ class PlayerActivity : ComponentActivity() {
         configureHdrAndImmersiveWindow()
         inspectDisplayCapabilities()
 
-        // Ensure LumaPlaybackService is started
-        val serviceIntent = Intent(this, LumaPlaybackService::class.java)
-        startService(serviceIntent)
+        // Ensure LumaPlaybackService is started and bound via MediaController so Android
+        // keeps foreground media notifications and background audio reliably alive
+        LumaCrashGuard.safelyRun("startPlaybackService") {
+            startService(Intent(this, LumaPlaybackService::class.java))
+        }
+        connectMediaController()
 
         // Handle external ACTION_VIEW video intents (local files or network stream links)
         handleIncomingViewIntent(intent)
@@ -89,12 +104,23 @@ class PlayerActivity : ComponentActivity() {
             addAction(ACTION_PIP_REWIND)
             addAction(ACTION_PIP_FORWARD)
         }
-        ContextCompat.registerReceiver(this, pipActionReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        LumaCrashGuard.safelyRun("registerPipReceiver") {
+            ContextCompat.registerReceiver(this, pipActionReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val backgroundPlayActive by viewModel.backgroundPlayActive.collectAsStateWithLifecycle()
+
+            // Only keep display awake while actively playing or buffering
+            LaunchedEffect(uiState.isPlaying, uiState.isBuffering) {
+                if (uiState.isPlaying || uiState.isBuffering) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
 
             LaunchedEffect(uiState.orientationMode, uiState.videoWidth, uiState.videoHeight) {
                 applyRequestedOrientation(uiState.orientationMode, uiState.videoWidth, uiState.videoHeight)
@@ -120,31 +146,54 @@ class PlayerActivity : ComponentActivity() {
                     onNavigateBack = {
                         viewModel.persistProgressNow()
                         if (!PlayerSessionHolder.backgroundPlayActive.value) {
-                            PlayerSessionHolder.activePlayer.value?.pause()
+                            LumaCrashGuard.safelyRun("pauseOnBack") {
+                                PlayerSessionHolder.activePlayer.value?.pause()
+                            }
+                        } else {
+                            // Returning to library while BG audio is active -> switch cleanly to audio-only mode
+                            PlayerSessionHolder.serviceInstance?.setVideoRenderingSuspended(true)
                         }
                         finish()
                     },
                     onEnterPip = { enterLumaPipMode() },
                     onEnterBackgroundAudio = { enterBackgroundAudioSession() },
                     onPickExternalSubtitle = {
-                        subtitlePickerLauncher.launch(
-                            arrayOf(
-                                "application/x-subrip",
-                                "text/vtt",
-                                "text/plain",
-                                "application/ttml+xml",
-                                "*/*"
+                        LumaCrashGuard.safelyRun("launchSubtitlePicker") {
+                            subtitlePickerLauncher.launch(
+                                arrayOf(
+                                    "application/x-subrip",
+                                    "text/vtt",
+                                    "text/plain",
+                                    "application/ttml+xml",
+                                    "*/*"
+                                )
                             )
-                        )
+                        }
                     }
                 )
             }
         }
     }
 
+    private fun connectMediaController() {
+        if (mediaControllerFuture != null) return
+        LumaCrashGuard.safelyRun("connectMediaController") {
+            val token = SessionToken(this, ComponentName(this, LumaPlaybackService::class.java))
+            mediaControllerFuture = MediaController.Builder(this, token).buildAsync()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        connectMediaController()
+        // Immediately restore video decoding when returning from background audio playback
+        PlayerSessionHolder.serviceInstance?.setVideoRenderingSuspended(false)
+    }
+
     override fun onResume() {
         super.onResume()
         suppressAutoPipOnce = false
+        PlayerSessionHolder.serviceInstance?.setVideoRenderingSuspended(false)
         if (!isInPip) {
             configureHdrAndImmersiveWindow()
         }
@@ -176,6 +225,7 @@ class PlayerActivity : ComponentActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         isInPip = isInPictureInPictureMode
         if (!isInPictureInPictureMode) {
+            PlayerSessionHolder.serviceInstance?.setVideoRenderingSuspended(false)
             configureHdrAndImmersiveWindow()
         }
     }
@@ -183,8 +233,18 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         viewModel.persistProgressNow()
-        if (!isInPip && !PlayerSessionHolder.backgroundPlayActive.value) {
-            PlayerSessionHolder.activePlayer.value?.pause()
+        if (isInPip) return
+
+        if (PlayerSessionHolder.backgroundPlayActive.value) {
+            // Switch to pure audio-only mode while backgrounded (zero GPU/surface stall, zero stutter)
+            PlayerSessionHolder.serviceInstance?.setVideoRenderingSuspended(true)
+            LumaCrashGuard.safelyRun("promoteForegroundOnStop") {
+                ContextCompat.startForegroundService(this, Intent(this, LumaPlaybackService::class.java))
+            }
+        } else {
+            LumaCrashGuard.safelyRun("pauseOnStop") {
+                PlayerSessionHolder.activePlayer.value?.pause()
+            }
         }
     }
 
@@ -195,9 +255,18 @@ class PlayerActivity : ComponentActivity() {
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                // Wait for the permission prompt before minimizing so the dialog is never buried
+                pendingBackgroundEntry = true
+                LumaCrashGuard.safelyRun("requestNotificationPerm") {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                return
             }
         }
+        completeEnterBackgroundAudioSession()
+    }
+
+    private fun completeEnterBackgroundAudioSession() {
         suppressAutoPipOnce = true
         viewModel.closeSheet()
         viewModel.enableBackgroundAudioForSession()
@@ -208,12 +277,25 @@ class PlayerActivity : ComponentActivity() {
             isPlaying = state.isPlaying,
             autoEnter = false
         )
+        // Promote service while Activity is still foregrounded so Android 12+ always allows FGS
+        LumaCrashGuard.safelyRun("startForegroundForBgAudio") {
+            ContextCompat.startForegroundService(this, Intent(this, LumaPlaybackService::class.java))
+        }
+        PlayerSessionHolder.serviceInstance?.setVideoRenderingSuspended(true)
         Toast.makeText(this, "Playing audio in background", Toast.LENGTH_SHORT).show()
-        moveTaskToBack(true)
+        LumaCrashGuard.safelyRun("moveTaskToBack") {
+            moveTaskToBack(true)
+        }
     }
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(pipActionReceiver) }
+        LumaCrashGuard.safelyRun("unregisterPipReceiver") { unregisterReceiver(pipActionReceiver) }
+        mediaControllerFuture?.let { future ->
+            LumaCrashGuard.safelyRun("releaseMediaController") {
+                MediaController.releaseFuture(future)
+            }
+        }
+        mediaControllerFuture = null
         super.onDestroy()
     }
 
@@ -221,7 +303,7 @@ class PlayerActivity : ComponentActivity() {
         if (intent?.action != Intent.ACTION_VIEW) return
         val dataUri = intent.data ?: return
         val scheme = dataUri.scheme.orEmpty().lowercase()
-        val isStream = scheme == "http" || scheme == "https"
+        val isStream = scheme == "http" || scheme == "https" || scheme == "rtsp"
         val title = resolveIntentTitle(dataUri)
         PlayerSessionHolder.submitRequest(
             PlaybackRequest(
@@ -239,68 +321,76 @@ class PlayerActivity : ComponentActivity() {
 
     private fun resolveIntentTitle(uri: Uri): String {
         if (uri.scheme == "content") {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (idx >= 0) {
-                            return cursor.getString(idx)?.substringBeforeLast('.') ?: "Video"
+            LumaCrashGuard.safelyRun("queryIntentTitle") {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) {
+                                val name = cursor.getString(idx)?.substringBeforeLast('.')
+                                if (!name.isNullOrBlank()) return name
+                            }
                         }
                     }
-                }
+            }
         }
         return uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Luma Video"
     }
 
     private fun configureHdrAndImmersiveWindow() {
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        LumaCrashGuard.safelyRun("configureImmersive") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
             }
+            applyWindowHdrMode(viewModel.settings.value.hdrWindowEnabled)
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         }
-        applyWindowHdrMode(viewModel.settings.value.hdrWindowEnabled)
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun applyWindowHdrMode(enabled: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            window.colorMode = if (enabled) {
-                ActivityInfo.COLOR_MODE_HDR
-            } else {
-                ActivityInfo.COLOR_MODE_DEFAULT
+            LumaCrashGuard.safelyRun("applyWindowHdrMode") {
+                window.colorMode = if (enabled) {
+                    ActivityInfo.COLOR_MODE_HDR
+                } else {
+                    ActivityInfo.COLOR_MODE_DEFAULT
+                }
             }
         }
     }
 
     private fun inspectDisplayCapabilities() {
-        val currentDisplay: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display
-        } else {
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay
-        }
+        LumaCrashGuard.safelyRun("inspectDisplayCapabilities") {
+            val currentDisplay: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            }
 
-        val hdrLabels = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val types = currentDisplay?.hdrCapabilities?.supportedHdrTypes ?: intArrayOf()
-            for (type in types) {
-                when (type) {
-                    Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION -> hdrLabels.add("Dolby Vision")
-                    Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS -> hdrLabels.add("HDR10+")
-                    Display.HdrCapabilities.HDR_TYPE_HDR10 -> hdrLabels.add("HDR10")
-                    Display.HdrCapabilities.HDR_TYPE_HLG -> hdrLabels.add("HLG")
+            val hdrLabels = mutableListOf<String>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                val types = currentDisplay?.hdrCapabilities?.supportedHdrTypes ?: intArrayOf()
+                for (type in types) {
+                    when (type) {
+                        Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION -> hdrLabels.add("Dolby Vision")
+                        Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS -> hdrLabels.add("HDR10+")
+                        Display.HdrCapabilities.HDR_TYPE_HDR10 -> hdrLabels.add("HDR10")
+                        Display.HdrCapabilities.HDR_TYPE_HLG -> hdrLabels.add("HLG")
+                    }
                 }
             }
-        }
-        val refreshRate = currentDisplay?.refreshRate ?: 60f
-        PlayerSessionHolder.updateDiagnostics {
-            it.copy(
-                displayHdrCapabilities = hdrLabels.distinct(),
-                displayRefreshRateHz = refreshRate
-            )
+            val refreshRate = currentDisplay?.refreshRate ?: 60f
+            PlayerSessionHolder.updateDiagnostics {
+                it.copy(
+                    displayHdrCapabilities = hdrLabels.distinct(),
+                    displayRefreshRateHz = refreshRate
+                )
+            }
         }
     }
 
@@ -309,29 +399,36 @@ class PlayerActivity : ComponentActivity() {
         videoWidth: Int,
         videoHeight: Int
     ) {
-        when (mode) {
-            PlayerOrientationMode.LANDSCAPE -> {
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
-            PlayerOrientationMode.REVERSE_LANDSCAPE -> {
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-            }
-            PlayerOrientationMode.PORTRAIT -> {
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            }
-            PlayerOrientationMode.SENSOR -> {
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-            }
-            PlayerOrientationMode.AUTO_VIDEO -> {
-                // Wait until Media3 reports real decoded video dimensions so vertical videos never flash landscape
-                if (videoWidth <= 0 || videoHeight <= 0) return
-                requestedOrientation = if (videoHeight > videoWidth) {
-                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        LumaCrashGuard.safelyRun("applyRequestedOrientation") {
+            when (mode) {
+                PlayerOrientationMode.LANDSCAPE -> {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+                PlayerOrientationMode.REVERSE_LANDSCAPE -> {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+                }
+                PlayerOrientationMode.PORTRAIT -> {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+                PlayerOrientationMode.SENSOR -> {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                }
+                PlayerOrientationMode.AUTO_VIDEO -> {
+                    // Wait until Media3 reports real decoded video dimensions so vertical videos never flash landscape
+                    if (videoWidth <= 0 || videoHeight <= 0) return@safelyRun
+                    requestedOrientation = if (videoHeight > videoWidth) {
+                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    }
                 }
             }
         }
+    }
+
+    private fun isPipSupported(): Boolean {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     }
 
     private fun buildPipParams(
@@ -340,7 +437,7 @@ class PlayerActivity : ComponentActivity() {
         isPlaying: Boolean,
         autoEnter: Boolean
     ): PictureInPictureParams? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        if (!isPipSupported()) return null
 
         // Clamp aspect ratio to Android PiP supported range (0.4184 to 2.39)
         val rawRatio = if (videoWidth > 0 && videoHeight > 0) {
@@ -405,23 +502,21 @@ class PlayerActivity : ComponentActivity() {
         isPlaying: Boolean,
         autoEnter: Boolean
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val params = buildPipParams(videoWidth, videoHeight, isPlaying, autoEnter) ?: return
-            runCatching { setPictureInPictureParams(params) }
-        }
+        if (!isPipSupported() || isFinishing || isDestroyed) return
+        val params = buildPipParams(videoWidth, videoHeight, isPlaying, autoEnter) ?: return
+        LumaCrashGuard.safelyRun("setPipParams") { setPictureInPictureParams(params) }
     }
 
     private fun enterLumaPipMode() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val state = viewModel.uiState.value
-            val params = buildPipParams(
-                videoWidth = state.videoWidth,
-                videoHeight = state.videoHeight,
-                isPlaying = state.isPlaying,
-                autoEnter = viewModel.settings.value.autoEnterPip
-            ) ?: return
-            runCatching { enterPictureInPictureMode(params) }
-        }
+        if (!isPipSupported() || isFinishing || isDestroyed) return
+        val state = viewModel.uiState.value
+        val params = buildPipParams(
+            videoWidth = state.videoWidth,
+            videoHeight = state.videoHeight,
+            isPlaying = state.isPlaying,
+            autoEnter = viewModel.settings.value.autoEnterPip
+        ) ?: return
+        LumaCrashGuard.safelyRun("enterPip") { enterPictureInPictureMode(params) }
     }
 
     companion object {

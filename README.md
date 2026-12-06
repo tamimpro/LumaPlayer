@@ -1,28 +1,28 @@
-# Luma Player v2.0
+# Luma Player v3.0
 
-![Version](https://img.shields.io/badge/version-2.0.0-b4690e?style=flat-square)
+![Version](https://img.shields.io/badge/version-3.0.0-b4690e?style=flat-square)
 ![Platform](https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square)
-![Engine](https://img.shields.io/badge/Media3-ExoPlayer%201.5.1-38e8ff?style=flat-square)
+![Engine](https://img.shields.io/badge/Media3-ExoPlayer%201.5.1%20%2B%20FFmpeg-38e8ff?style=flat-square)
 
-**A modern Android video player built for high-quality playback, flexible controls, local media management, and rock-solid network streaming.**
+**A modern Android video player built for universal format playback, minimal cinema controls, local media management, and lag-free network streaming.**
 
-Luma Player combines an on-device video library with a configurable playback experience powered by AndroidX Media3. It is designed to make local videos and online streams effortless to play, organize, and customize.
+Luma Player combines an on-device video library with a resilient playback engine powered by AndroidX Media3 and built-in FFmpeg audio decoding. It is designed to play virtually any local video or online stream smoothly without stalls, silent audio tracks, or crashes.
 
-> **Latest Release (`v2.0.0`):** Download the installable **`LumaPlayer-v2.0.0.apk`** directly from this repository's [**GitHub Releases**](https://github.com/tamimpro/LumaPlayer/releases/latest) page.
+> **Latest Release (`v3.0.0`):** Download the installable **`LumaPlayer-v3.0.0.apk`** directly from this repository's [**GitHub Releases**](https://github.com/tamimpro/LumaPlayer/releases/latest) page.
 
-## What's New in v2.0
+## What's New in v3.0
 
-- **Bulletproof Online Seeking & Double-Tap Skipping:** Overhauled HTTP streaming pipeline (`Accept-Encoding: identity`, standard browser User-Agent profiles, CBR extractor seek indexing, configurable back-buffer retention, local LRU disk stream caching, and seekability guards) so skipping or double-tapping online links never restarts from `00:00`.
-- **One-Tap Multi-Language Audio Switcher:** Dedicated top-bar **Audio Track** button (with active language badge like `ENG` / `HIN`) for both online streams and local multi-audio movies, plus automatic preferred audio & subtitle language selection.
-- **Crisp Light Default Theme:** Launches in the clean **Crisp Light** theme by default with instant switching to **True AMOLED Dark** or **System Default**.
-- **Ultra-Snappy Multi-Animations & 120Hz Scrolling:** Crisp route transitions, animated HUD choreography, directional double-tap skip arcs, and downsampled thumbnail loading for smooth scrolling across large 4K libraries.
-- **Advanced Settings Control Center:** Full power-user hub inside Settings for tuning Network Buffers & Seek Engine, Hardware/Software Decoders & HDR, Default Audio/Subtitle Language Rules, HUD telemetry, and Stream/Thumbnail Caches.
+- **Universal Video & Audio Codec Engine (FFmpeg Built-In):** Full playback for MP4, MKV, WebM, AVI, MOV, FLV, TS/M2TS, M4V, 3GP, ASF, VOB, RMVB, and MXF containers plus HLS, MPEG-DASH, SmoothStreaming, and RTSP streams—with bundled FFmpeg decoding for **AC3, E-AC3 (Dolby Digital+), DTS, DTS-HD, TrueHD, MLP, FLAC, ALAC, Opus, Vorbis, WMA, MP2, MP3, AAC, and PCM** in-video audio tracks.
+- **Lag-Free Online Streaming & Anti-Stall Watchdog:** Switched to true bandwidth-adaptive ABR streaming, shared OkHttp connection pooling, chunkless HLS start, deadlock-free progressive disk caching, and an automatic 3-tier anti-stall watchdog that detects buffering or frozen-frame stalls and self-recovers seamlessly.
+- **Minimal Cinema In-Player HUD & 2× Hold Boost:** Decluttered translucent top and bottom bars, one-tap multi-language audio track switching, sleek Ice Cyan timeline, accurate screen brightness gestures, and press-and-hold anywhere for instant 2× speed boost.
+- **Fixed Background Audio Playback:** Real `MediaController`-bound foreground MediaSession, proper notification-permission sequencing before backgrounding, automatic video-track suspension while screen-off to prevent stalls and save battery, and clean task dismissal.
+- **Anti-Crash & Memory Shield:** Sanitizes custom HTTP headers/URIs, caps image memory with `onTrimMemory()` trimming, isolates AudioFX HAL failures, and automatically falls back to Software/FFmpeg decoding when hardware codecs fail.
 
 ## Features
 
 ### Local video library
 
-- Scan and browse videos stored on your device.
+- Scan and browse videos stored on your device across 23+ video container formats.
 - Navigate video folders and open individual files.
 - Organize videos with playlists and favourites.
 - Keep a watch history and resume supported videos from their last playback position.
@@ -30,21 +30,21 @@ Luma Player combines an on-device video library with a configurable playback exp
 
 ### Online video and streaming
 
-- Open direct HTTP or HTTPS video links.
-- Supports the app's direct-file workflow for formats such as MP4 and MKV, plus **HLS** (`.m3u8`) and **MPEG-DASH** (`.mpd`) streams through Media3.
+- Open direct HTTP, HTTPS, and RTSP video links.
+- Supports progressive streams (MP4, MKV, AVI, TS, WebM, FLV, MOV) plus **HLS** (`.m3u8`), **MPEG-DASH** (`.mpd`), **SmoothStreaming** (`.ism`), and **RTSP** streams.
 - Add request headers when a stream requires them, including `Authorization`, `Cookie`, `Referer`, and `User-Agent`, as well as custom headers.
 - Save stream bookmarks for convenient access later.
 - Choose automatic protocol detection or a protocol option in the Stream screen.
 
 ### Playback experience
 
-- Media3 ExoPlayer playback engine with hardware-decoder support and decoder fallback.
+- Media3 ExoPlayer playback engine with hardware MediaCodec acceleration, bundled FFmpeg audio decoding, and automatic HW-to-SW fallback.
 - HDR-aware playback window and display-capability detection.
-- Requests the highest supported video quality available to the device and source.
+- Bandwidth-adaptive ABR quality selection with manual quality override.
 - Optional display refresh-rate matching on supported Android versions and displays.
-- Playback speed control from **0.25× to 4×**.
+- Playback speed control from **0.25× to 4×**, plus long-press **2× speed boost**.
 - Aspect-ratio, zoom, and screen-orientation controls.
-- Picture-in-Picture (PiP) and background audio playback.
+- Picture-in-Picture (PiP) and one-tap session background audio playback.
 - Automatic playback-position saving and resume.
 
 ### Gesture controls

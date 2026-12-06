@@ -98,8 +98,12 @@ fun StreamScreen(
 
     fun submit(pin: Boolean) {
         val trimmed = streamUrl.trim()
-        if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
-            validationError = "Enter a valid HTTP or HTTPS video / HLS (.m3u8) / DASH (.mpd) URL."
+        val lower = trimmed.lowercase()
+        val validScheme = lower.startsWith("http://") ||
+            lower.startsWith("https://") ||
+            lower.startsWith("rtsp://")
+        if (!validScheme) {
+            validationError = "Enter a valid HTTP, HTTPS, or RTSP video / HLS (.m3u8) / DASH (.mpd) URL."
             return
         }
         validationError = null
@@ -129,7 +133,7 @@ fun StreamScreen(
                         Column {
                             Text("Network Stream Engine", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Direct MP4/MKV, HLS (.m3u8), MPEG-DASH (.mpd) · Max quality HDR",
+                                "MP4/MKV/TS, HLS (.m3u8), DASH (.mpd), RTSP & SmoothStream · Anti-stall ABR",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

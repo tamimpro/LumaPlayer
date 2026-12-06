@@ -48,7 +48,7 @@ class AudioFxController {
         var maxMb = 1500
         var freqs = listOf(60, 230, 910, 3600, 14000)
 
-        runCatching {
+        try {
             val eq = Equalizer(0, audioSessionId)
             val range = eq.bandLevelRange
             if (range != null && range.size == 2) {
@@ -62,10 +62,14 @@ class AudioFxController {
                 }
             }
             equalizer = eq
+        } catch (_: Throwable) {
+            equalizer = null
         }
 
-        runCatching {
+        try {
             loudnessEnhancer = LoudnessEnhancer(audioSessionId)
+        } catch (_: Throwable) {
+            loudnessEnhancer = null
         }
 
         _state.value = _state.value.copy(

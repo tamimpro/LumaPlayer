@@ -234,7 +234,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Luma Player renders via direct HDR SurfaceView with hardware MediaCodec acceleration and automatic fallback, preserving 100% original video quality.",
+                        text = "Renders via direct HDR SurfaceView with hardware MediaCodec acceleration, built-in FFmpeg universal audio decoding (AC3/E-AC3/DTS/TrueHD/FLAC/Opus), automatic SW fallback, and anti-stall streaming protection.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

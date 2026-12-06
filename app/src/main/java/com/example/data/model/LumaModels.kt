@@ -32,6 +32,8 @@ enum class StreamProtocol(val label: String) {
     AUTO("Auto Detect"),
     HLS("HLS (.m3u8)"),
     DASH("MPEG-DASH (.mpd)"),
+    SMOOTH_STREAMING("SmoothStream (.ism)"),
+    RTSP("RTSP Live"),
     PROGRESSIVE("Direct HTTP / File")
 }
 
@@ -78,7 +80,7 @@ enum class UserAgentProfile(val label: String, val userAgentValue: String) {
     ),
     EXOPLAYER_DEFAULT(
         "Media3 / ExoPlayer",
-        "AndroidXMedia3/1.5.1 (Linux; Android 14) LumaPlayer/2.0"
+        "AndroidXMedia3/1.5.1 (Linux; Android 14) LumaPlayer/3.0"
     ),
     VLC_COMPAT(
         "VLC Compatible",
@@ -182,11 +184,13 @@ data class VideoDiagnostics(
     val colorSpace: String = "—",
     val videoBitrateBps: Int = 0,
     val audioCodec: String = "—",
+    val audioDecoderName: String = "—",
     val audioChannels: Int = 0,
     val audioSampleRateHz: Int = 0,
     val droppedFrames: Int = 0,
     val renderedFrames: Int = 0,
     val bufferedPercent: Int = 0,
+    val recoveryCount: Int = 0,
     val displayHdrCapabilities: List<String> = emptyList(),
     val displayRefreshRateHz: Float = 60f
 ) {

@@ -303,10 +303,10 @@ private fun TracksAndSubtitlesSheet(
     when (selectedTab) {
         0 -> {
             TrackSelectionRow(
-                title = "Auto Maximum Quality (HDR Priority)",
-                subtitle = "Starts at highest resolution, bitrate & HDR profile supported by hardware",
+                title = "Auto Adaptive Quality (Smooth)",
+                subtitle = "Matches your real-time bandwidth smoothly with zero buffering stalls",
                 selected = uiState.isAutoMaxQuality,
-                badge = "MAX",
+                badge = "AUTO",
                 onClick = { viewModel.selectAutoMaxQuality() }
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -1003,8 +1003,12 @@ private fun VideoDiagnosticsSheet(
             DiagRow("Acceleration", if (diagnostics.isHardwareAccelerated) "Hardware MediaCodec (HW)" else "Software Fallback (SW)", accent = if (diagnostics.isHardwareAccelerated) HwDecodeGreen else BoostAmber)
             DiagRow("Video Codec & Bitrate", "${diagnostics.videoCodec} · ${FormatUtils.formatBitrate(diagnostics.videoBitrateBps)}")
             DiagRow("Audio Stream", "${diagnostics.audioCodec} · ${FormatUtils.channelLayoutLabel(diagnostics.audioChannels)} · ${if (diagnostics.audioSampleRateHz > 0) "${diagnostics.audioSampleRateHz / 1000} kHz" else "—"}")
+            DiagRow("Audio Decoder", diagnostics.audioDecoderName)
             DiagRow("Dropped Frames", "${diagnostics.droppedFrames}", accent = if (diagnostics.droppedFrames == 0) HwDecodeGreen else BoostAmber)
             DiagRow("Buffer Health", "${diagnostics.bufferedPercent}%")
+            if (diagnostics.recoveryCount > 0) {
+                DiagRow("Auto-Stall Recoveries", "${diagnostics.recoveryCount}", accent = TimelineIceCyan)
+            }
             DiagRow(
                 "Display HDR Support",
                 diagnostics.displayHdrCapabilities.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "SDR Panel"

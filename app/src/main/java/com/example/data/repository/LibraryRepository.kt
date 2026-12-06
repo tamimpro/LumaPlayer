@@ -990,49 +990,62 @@ class LibraryRepository(
 
     private fun guessMimeType(fileName: String): String {
         return when (fileName.substringAfterLast('.', "").lowercase()) {
-            "mp4", "m4v" -> "video/mp4"
+            "mp4", "m4v", "f4v" -> "video/mp4"
             "mkv" -> "video/x-matroska"
             "webm" -> "video/webm"
-            "avi" -> "video/x-msvideo"
+            "avi", "divx", "xvid" -> "video/x-msvideo"
             "mov" -> "video/quicktime"
-            "ts", "m2ts" -> "video/mp2t"
-            "3gp" -> "video/3gpp"
+            "ts", "m2ts", "mts" -> "video/mp2t"
+            "3gp", "3g2" -> "video/3gpp"
+            "flv" -> "video/x-flv"
+            "wmv", "asf" -> "video/x-ms-wmv"
+            "mpg", "mpeg", "vob" -> "video/mpeg"
+            "ogv", "ogg" -> "video/ogg"
             else -> "video/*"
         }
     }
 
     private fun queryDisplayName(uri: Uri): String {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) return cursor.getString(idx) ?: "Video"
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            val name = cursor.getString(idx)
+                            if (!name.isNullOrBlank()) return name
+                        }
+                    }
                 }
-            }
+        }
         return uri.lastPathSegment?.substringAfterLast('/') ?: "Video"
     }
 
     private fun queryFileSize(uri: Uri): Long {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
-            ?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (idx >= 0) return cursor.getLong(idx)
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (idx >= 0) return cursor.getLong(idx)
+                    }
                 }
-            }
+        }
         return 0L
     }
 
     private fun deriveTitleFromUrl(url: String): String {
-        val parsed = Uri.parse(url)
+        val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return "Network Stream"
         val segment = parsed.lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() }
         return segment ?: parsed.host ?: "Network Stream"
     }
 
     companion object {
         private val VIDEO_EXTENSIONS = setOf(
-            "mp4", "mkv", "avi", "mov", "webm", "m4v", "ts", "m2ts", "mts", "3gp", "flv", "wmv", "ogv", "mpg", "mpeg"
+            "mp4", "mkv", "avi", "mov", "webm", "m4v", "ts", "m2ts", "mts",
+            "3gp", "3g2", "flv", "f4v", "wmv", "asf", "ogv", "ogg",
+            "mpg", "mpeg", "vob", "rm", "rmvb", "divx", "xvid", "mxf"
         )
-        private val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ass", "ssa", "ttml")
+        private val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ass", "ssa", "ttml", "sub")
     }
 }

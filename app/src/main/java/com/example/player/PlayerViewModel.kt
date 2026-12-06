@@ -70,6 +70,7 @@ data class PlayerUiState(
     val subtitleTracks: List<SubtitleTrackOption> = emptyList(),
     val subtitlesDisabled: Boolean = false,
     val activeCues: List<Cue> = emptyList(),
+    val isHoldSpeedBoosted: Boolean = false,
     val statusToast: String? = null
 )
 
@@ -98,6 +99,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var appliedInitialPrefs = false
     private var pendingSeekTargetMs: Long? = null
     private var pendingSeekExpiresAtMs: Long = 0L
+    private var speedBeforeHold: Float = 1.0f
 
     init {
         viewModelScope.launch {
@@ -314,8 +316,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.25f, 4.0f)
-        PlayerSessionHolder.activePlayer.value?.setPlaybackSpeed(clamped)
-        _uiState.value = _uiState.value.copy(playbackSpeed = clamped)
+        runCatching { PlayerSessionHolder.activePlayer.value?.setPlaybackSpeed(clamped) }
+        _uiState.value = _uiState.value.copy(playbackSpeed = clamped, isHoldSpeedBoosted = false)
+    }
+
+    fun setTempHoldSpeed(active: Boolean) {
+        val player = PlayerSessionHolder.activePlayer.value ?: return
+        if (active) {
+            if (_uiState.value.isHoldSpeedBoosted) return
+            speedBeforeHold = _uiState.value.playbackSpeed.coerceIn(0.25f, 4.0f)
+            val boosted = if (speedBeforeHold >= 2.0f) (speedBeforeHold + 0.5f).coerceAtMost(4.0f) else 2.0f
+            runCatching { player.setPlaybackSpeed(boosted) }
+            _uiState.value = _uiState.value.copy(playbackSpeed = boosted, isHoldSpeedBoosted = true)
+        } else if (_uiState.value.isHoldSpeedBoosted) {
+            val restored = speedBeforeHold.coerceIn(0.25f, 4.0f)
+            runCatching { player.setPlaybackSpeed(restored) }
+            _uiState.value = _uiState.value.copy(playbackSpeed = restored, isHoldSpeedBoosted = false)
+        }
     }
 
     fun setAspectRatioMode(mode: AspectRatioMode) {
@@ -374,10 +391,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         selector.setParameters(
             selector.buildUponParameters()
                 .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                .setForceHighestSupportedBitrate(true)
+                .setForceHighestSupportedBitrate(false)
         )
         PlayerSessionHolder.activePlayer.value?.let { refreshTracks(it) }
-        showToast("Quality: Auto Maximum (HDR Priority)")
+        showToast("Quality: Auto Adaptive (Smooth)")
     }
 
     fun selectVideoTrack(option: VideoTrackOption) {
@@ -576,6 +593,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun retryPlayback() {
         PlayerSessionHolder.serviceInstance?.retryCurrentPlayback()
+    }
+
+    fun retryWithSoftwareDecoder() {
+        PlayerSessionHolder.serviceInstance?.retryWithSoftwareDecoder()
+        showToast("Switching to Software + FFmpeg Decoder")
     }
 
     fun persistProgressNow() {

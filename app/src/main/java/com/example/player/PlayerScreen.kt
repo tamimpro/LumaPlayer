@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.BatteryManager
+import android.provider.Settings
 import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.annotation.OptIn
@@ -55,7 +56,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.ClosedCaption
-import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -308,7 +308,6 @@ fun PlayerScreen(
             AndroidView(
                 factory = { ctx ->
                     SurfaceView(ctx).apply {
-                        keepScreenOn = true
                         surfaceViewRef = this
                         player?.setVideoSurfaceView(this)
                     }
@@ -377,11 +376,15 @@ fun PlayerScreen(
             var chainedTotalSeconds by remember { mutableIntStateOf(0) }
             var chainedUntilMs by remember { mutableLongStateOf(0L) }
             var pendingSingleTapJob by remember { mutableStateOf<Job?>(null) }
+            var pendingLongPressJob by remember { mutableStateOf<Job?>(null) }
 
             DisposableEffect(Unit) {
                 onDispose {
                     pendingSingleTapJob?.cancel()
                     pendingSingleTapJob = null
+                    pendingLongPressJob?.cancel()
+                    pendingLongPressJob = null
+                    viewModel.setTempHoldSpeed(false)
                 }
             }
 
@@ -399,6 +402,7 @@ fun PlayerScreen(
 
                             var mode = GestureKind.NONE
                             var moved = false
+                            var holdSpeedEngaged = false
                             var totalDx = 0f
                             var totalDy = 0f
                             val startBrightness = readCurrentBrightness(activity)
@@ -406,17 +410,36 @@ fun PlayerScreen(
                             val startPosition = latestUiState.positionMs
                             var currentZoom = latestUiState.zoomScale
 
+                            // Minimal modern gesture: press & hold while playing for temporary 2x speed boost
+                            pendingLongPressJob?.cancel()
+                            if (!latestUiState.isLocked && latestUiState.isPlaying) {
+                                pendingLongPressJob = coroutineScope.launch {
+                                    delay(420L)
+                                    holdSpeedEngaged = true
+                                    moved = true
+                                    pendingSingleTapJob?.cancel()
+                                    viewModel.setTempHoldSpeed(true)
+                                }
+                            }
+
                             do {
                                 val event = awaitPointerEvent()
                                 val pressedCount = event.changes.count { it.pressed }
 
                                 if (latestUiState.isLocked) {
+                                    pendingLongPressJob?.cancel()
+                                    event.changes.forEach { it.consume() }
+                                    continue
+                                }
+
+                                if (holdSpeedEngaged) {
                                     event.changes.forEach { it.consume() }
                                     continue
                                 }
 
                                 // Two-finger pinch-to-zoom (works identically on online & offline videos)
                                 if (pressedCount >= 2 && latestSettings.pinchZoomEnabled) {
+                                    pendingLongPressJob?.cancel()
                                     val zoomDelta = event.calculateZoom()
                                     val centroidSize = event.calculateCentroidSize(useCurrent = true)
                                     if (centroidSize > 0f && abs(zoomDelta - 1f) > 0.005f) {
@@ -441,6 +464,7 @@ fun PlayerScreen(
 
                                 if (mode == GestureKind.NONE && (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop)) {
                                     moved = true
+                                    pendingLongPressJob?.cancel()
                                     pendingSingleTapJob?.cancel()
                                     mode = if (abs(totalDx) > abs(totalDy) * 1.15f) {
                                         if (latestSettings.seekGestureEnabled) GestureKind.SEEK else GestureKind.NONE
@@ -483,6 +507,10 @@ fun PlayerScreen(
                                 }
                             } while (event.changes.any { it.pressed })
 
+                            pendingLongPressJob?.cancel()
+                            if (holdSpeedEngaged) {
+                                viewModel.setTempHoldSpeed(false)
+                            }
                             if (mode == GestureKind.SEEK) {
                                 viewModel.seekTo(scrubPreviewMs)
                             }
@@ -630,27 +658,36 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 7. Transient Status Toast Pill
+        // 7. Transient Status Toast Pill OR Hold-to-2x Speed Pill
+        val activeTopPillText = when {
+            uiState.isHoldSpeedBoosted -> "${String.format(Locale.US, "%.1fx", uiState.playbackSpeed)} Speed"
+            else -> uiState.statusToast
+        }
         AnimatedVisibility(
-            visible = uiState.statusToast != null && !isInPipMode,
-            enter = fadeIn(tween(140)) + scaleIn(tween(150), initialScale = 0.94f),
-            exit = fadeOut(tween(130)),
+            visible = activeTopPillText != null && !isInPipMode,
+            enter = fadeIn(tween(130)) + scaleIn(tween(140), initialScale = 0.94f),
+            exit = fadeOut(tween(120)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 74.dp)
+                .padding(top = 68.dp)
         ) {
-            uiState.statusToast?.let { toast ->
+            activeTopPillText?.let { pill ->
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = WarmObsidianContainer.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, CinemaAmber.copy(alpha = 0.5f))
+                    color = Color(0xCC0D0E12),
+                    border = BorderStroke(
+                        1.dp,
+                        if (uiState.isHoldSpeedBoosted) TimelineIceCyan.copy(alpha = 0.55f) else Color(0x33FFFFFF)
+                    )
                 ) {
                     Text(
-                        text = toast,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = CinemaAmber,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        text = pill,
+                        style = LumaMonoStyle.copy(
+                            color = if (uiState.isHoldSpeedBoosted) TimelineIceCyan else WarmIvory,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                     )
                 }
             }
@@ -686,10 +723,10 @@ fun PlayerScreen(
             }
         }
 
-        // 9. Multi-Layer Choreographed Player HUD (Hidden in PiP & Lock Mode)
+        // 9. Minimal Cinema HUD (Airy, Zero-Clutter Controls · Hidden in PiP & Lock Mode)
         val showHud = controlsVisible && !uiState.isLocked && !isInPipMode
         if (!isInPipMode) {
-            // 9A. Top Scrim & Bar (Slides cleanly from top, absorbs stray touches between buttons)
+            // 9A. Minimal Top Bar (Title + Quiet Single-Line Spec + 3 Clean Actions)
             AnimatedVisibility(
                 visible = showHud,
                 enter = LumaMotion.hudTopEnter(),
@@ -703,7 +740,7 @@ fun PlayerScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xE6000000), Color(0x73000000), Color.Transparent)
+                                listOf(Color(0xCC000000), Color(0x55000000), Color.Transparent)
                             )
                         )
                         .clickable(
@@ -712,7 +749,7 @@ fun PlayerScreen(
                             onClick = { bumpHudInteraction() }
                         )
                         .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -725,75 +762,81 @@ fun PlayerScreen(
                             tint = WarmIvory
                         )
                     }
-                    Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
+
+                    // Title + quiet single-line inline specs (zero boxy pill clutter)
+                    val subtitleLine = remember(
+                        diagnostics.resolutionBadge,
+                        diagnostics.hdrFormat,
+                        diagnostics.frameRate,
+                        diagnostics.videoBitrateBps,
+                        diagnostics.bufferedPercent,
+                        uiState.isStream,
+                        uiState.durationMs,
+                        uiState.abPointAMs,
+                        uiState.abPointBMs,
+                        uiState.sleepTimerRemainingMs,
+                        settings.showHudNetworkStats,
+                        settings.showHudClockAndBattery,
+                        clockAndBatteryText
+                    ) {
+                        buildList {
+                            if (uiState.isStream && uiState.durationMs == 0L) add("LIVE")
+                            val res = diagnostics.resolutionBadge
+                            if (res.isNotBlank()) add(res)
+                            if (diagnostics.hdrFormat != "SDR") add(diagnostics.hdrFormat)
+                            if (diagnostics.frameRate >= 48f) add("${diagnostics.frameRate.toInt()}fps")
+                            if (settings.showHudNetworkStats && diagnostics.videoBitrateBps > 0) {
+                                add("${FormatUtils.formatBitrate(diagnostics.videoBitrateBps)} · ${diagnostics.bufferedPercent}%")
+                            }
+                            if (uiState.abPointAMs != null && uiState.abPointBMs != null) add("A-B")
+                            uiState.sleepTimerRemainingMs?.let { remainingMs ->
+                                add("Sleep ${FormatUtils.formatDuration(remainingMs)}")
+                            }
+                            if (settings.showHudClockAndBattery && clockAndBatteryText.isNotBlank()) {
+                                add(clockAndBatteryText)
+                            }
+                        }.joinToString(" · ")
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 6.dp)
+                    ) {
                         Text(
                             text = uiState.title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                             color = WarmIvory,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val resBadge = diagnostics.resolutionBadge
-                            if (resBadge.isNotBlank()) {
-                                HudMiniTag(resBadge, CinemaAmber)
-                            }
-                            if (diagnostics.hdrFormat != "SDR") {
-                                HudMiniTag(diagnostics.hdrFormat, HdrGold)
-                            }
-                            if (diagnostics.frameRate >= 48f) {
-                                HudMiniTag("${diagnostics.frameRate.toInt()}fps", HwDecodeGreen)
-                            }
-                            if (uiState.isStream && uiState.durationMs == 0L) {
-                                HudMiniTag("LIVE", ErrorRed)
-                            }
-                            if (settings.showHudNetworkStats && diagnostics.videoBitrateBps > 0) {
-                                HudMiniTag(
-                                    "${FormatUtils.formatBitrate(diagnostics.videoBitrateBps)} · ${diagnostics.bufferedPercent}%",
-                                    TimelineIceCyan
-                                )
-                            }
-                            if (uiState.abPointAMs != null && uiState.abPointBMs != null) {
-                                HudMiniTag("A-B", CinemaAmber)
-                            }
-                            if (uiState.sleepTimerRemainingMs != null) {
-                                HudMiniTag("Sleep ${FormatUtils.formatDuration(uiState.sleepTimerRemainingMs!!)}", WarmStoneSecondary)
-                            }
-                            if (settings.showHudClockAndBattery && clockAndBatteryText.isNotBlank()) {
-                                Text(
-                                    text = clockAndBatteryText,
-                                    style = LumaMonoStyle.copy(color = WarmStoneSecondary)
-                                )
-                            }
+                        if (subtitleLine.isNotBlank()) {
+                            Text(
+                                text = subtitleLine,
+                                style = LumaMonoStyle.copy(color = Color(0xB8FFFFFF)),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
-                    // Dedicated One-Tap Multi-Language Audio Selector Button (online & offline movies)
-                    val showAudioBadge = uiState.audioTracks.size > 1 || uiState.audioDisabled
-                    val audioBadgeText = uiState.activeAudioLanguageCode ?: "AUD"
-                    if (showAudioBadge) {
+                    // 1. Minimal Audio Language Button (tiny language code shown only when multi-audio or muted)
+                    val showLangChip = uiState.audioTracks.size > 1 || uiState.audioDisabled
+                    if (showLangChip) {
                         Surface(
                             onClick = {
                                 bumpHudInteraction()
                                 viewModel.openSheet(ActivePlayerSheet.AUDIO_TRACKS)
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (uiState.audioDisabled) ErrorRed.copy(alpha = 0.22f) else CinemaAmber.copy(alpha = 0.22f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (uiState.audioDisabled) ErrorRed else CinemaAmber.copy(alpha = 0.7f)
-                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0x40000000),
                             modifier = Modifier
-                                .height(36.dp)
-                                .padding(end = 4.dp)
+                                .height(40.dp)
                                 .lumaPressScale()
                                 .testTag("player_audio_tracks_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -801,13 +844,13 @@ fun PlayerScreen(
                                     Icons.Rounded.Audiotrack,
                                     contentDescription = "Select audio language",
                                     tint = if (uiState.audioDisabled) ErrorRed else CinemaAmber,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = audioBadgeText,
+                                    text = uiState.activeAudioLanguageCode ?: "AUD",
                                     style = LumaMonoStyle.copy(
-                                        color = if (uiState.audioDisabled) ErrorRed else CinemaAmber,
-                                        fontWeight = FontWeight.Bold
+                                        color = if (uiState.audioDisabled) ErrorRed else WarmIvory,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 )
                             }
@@ -828,6 +871,7 @@ fun PlayerScreen(
                         }
                     }
 
+                    // 2. Minimal Subtitles & Quality Button
                     IconButton(
                         onClick = {
                             bumpHudInteraction()
@@ -835,30 +879,14 @@ fun PlayerScreen(
                         },
                         modifier = Modifier.testTag("player_tracks_button")
                     ) {
-                        Icon(Icons.Rounded.ClosedCaption, contentDescription = "Quality & subtitles", tint = WarmIvory)
-                    }
-                    IconButton(
-                        onClick = {
-                            bumpHudInteraction()
-                            viewModel.openSheet(ActivePlayerSheet.AUDIO_FX)
-                        },
-                        modifier = Modifier.testTag("player_eq_button")
-                    ) {
                         Icon(
-                            Icons.Rounded.Equalizer,
-                            contentDescription = "Equalizer and boost",
-                            tint = if (audioFxState.eqEnabled || audioFxState.boostPercent > 0) CinemaAmber else WarmIvory
+                            Icons.Rounded.ClosedCaption,
+                            contentDescription = "Quality and subtitles",
+                            tint = if (!uiState.subtitlesDisabled) TimelineIceCyan else WarmIvory
                         )
                     }
-                    IconButton(
-                        onClick = {
-                            bumpHudInteraction()
-                            onEnterPip()
-                        },
-                        modifier = Modifier.testTag("player_pip_button")
-                    ) {
-                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "Picture in Picture", tint = WarmIvory)
-                    }
+
+                    // 3. Minimal More / Tools Button (EQ, Boost, Sleep Timer, A-B Repeat, Diagnostics)
                     IconButton(
                         onClick = {
                             bumpHudInteraction()
@@ -866,12 +894,16 @@ fun PlayerScreen(
                         },
                         modifier = Modifier.testTag("player_tools_button")
                     ) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "More playback tools", tint = WarmIvory)
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            contentDescription = "More playback tools",
+                            tint = if (audioFxState.eqEnabled || audioFxState.boostPercent > 0) CinemaAmber else WarmIvory
+                        )
                     }
                 }
             }
 
-            // 9B. Center Playback Controls (Snappy scale-in choreography + Animated Play/Pause morph)
+            // 9B. Minimal Frosted-Glass Center Transport Controls
             AnimatedVisibility(
                 visible = showHud,
                 enter = LumaMotion.hudCenterEnter(),
@@ -880,7 +912,7 @@ fun PlayerScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    horizontalArrangement = Arrangement.spacedBy(22.dp)
                 ) {
                     if (uiState.hasPrevious) {
                         IconButton(
@@ -892,9 +924,9 @@ fun PlayerScreen(
                                 .size(48.dp)
                                 .lumaPressScale(0.92f)
                                 .clip(CircleShape)
-                                .background(Color(0x7A000000))
+                                .background(Color(0x4A000000))
                         ) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous video", tint = WarmIvory, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous video", tint = WarmIvory, modifier = Modifier.size(26.dp))
                         }
                     }
 
@@ -904,13 +936,13 @@ fun PlayerScreen(
                             viewModel.seekBy(-settings.doubleTapSkipSeconds * 1000L)
                         },
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(50.dp)
                             .lumaPressScale(0.92f)
                             .clip(CircleShape)
-                            .background(Color(0x7A000000))
+                            .background(Color(0x4A000000))
                             .testTag("player_rewind_button")
                     ) {
-                        Icon(Icons.Rounded.Replay10, contentDescription = "Skip back", tint = WarmIvory, modifier = Modifier.size(30.dp))
+                        Icon(Icons.Rounded.Replay10, contentDescription = "Skip back", tint = WarmIvory, modifier = Modifier.size(28.dp))
                     }
 
                     Surface(
@@ -919,9 +951,10 @@ fun PlayerScreen(
                             viewModel.togglePlayPause()
                         },
                         shape = CircleShape,
-                        color = CinemaAmber,
+                        color = Color(0x66000000),
+                        border = BorderStroke(1.dp, Color(0x52FFFFFF)),
                         modifier = Modifier
-                            .size(66.dp)
+                            .size(64.dp)
                             .lumaPressScale(0.92f)
                             .testTag("player_play_pause_button")
                     ) {
@@ -937,8 +970,8 @@ fun PlayerScreen(
                                 Icon(
                                     imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (playing) "Pause" else "Play",
-                                    tint = AmoledBlack,
-                                    modifier = Modifier.size(38.dp)
+                                    tint = Color.White,
+                                    modifier = Modifier.size(36.dp)
                                 )
                             }
                         }
@@ -950,13 +983,13 @@ fun PlayerScreen(
                             viewModel.seekBy(settings.doubleTapSkipSeconds * 1000L)
                         },
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(50.dp)
                             .lumaPressScale(0.92f)
                             .clip(CircleShape)
-                            .background(Color(0x7A000000))
+                            .background(Color(0x4A000000))
                             .testTag("player_forward_button")
                     ) {
-                        Icon(Icons.Rounded.Forward10, contentDescription = "Skip forward", tint = WarmIvory, modifier = Modifier.size(30.dp))
+                        Icon(Icons.Rounded.Forward10, contentDescription = "Skip forward", tint = WarmIvory, modifier = Modifier.size(28.dp))
                     }
 
                     if (uiState.hasNext) {
@@ -969,15 +1002,15 @@ fun PlayerScreen(
                                 .size(48.dp)
                                 .lumaPressScale(0.92f)
                                 .clip(CircleShape)
-                                .background(Color(0x7A000000))
+                                .background(Color(0x4A000000))
                         ) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next video", tint = WarmIvory, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next video", tint = WarmIvory, modifier = Modifier.size(26.dp))
                         }
                     }
                 }
             }
 
-            // 9C. Bottom Scrim, High-Contrast Ice Cyan Timeline & Quick Controls (Absorbs stray taps cleanly)
+            // 9C. Minimal Bottom Scrim, Sleek Ice Cyan Timeline & Clean Action Strip
             AnimatedVisibility(
                 visible = showHud,
                 enter = LumaMotion.hudBottomEnter(),
@@ -991,7 +1024,7 @@ fun PlayerScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color(0x99000000), Color(0xF0000000))
+                                listOf(Color.Transparent, Color(0x80000000), Color(0xDD000000))
                             )
                         )
                         .clickable(
@@ -1000,7 +1033,7 @@ fun PlayerScreen(
                             onClick = { bumpHudInteraction() }
                         )
                         .windowInsetsPadding(WindowInsets.displayCutout)
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp)
+                        .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp)
                 ) {
                     if (abs(uiState.zoomScale - 1.0f) > 0.05f) {
                         Surface(
@@ -1008,18 +1041,17 @@ fun PlayerScreen(
                                 bumpHudInteraction()
                                 viewModel.resetZoom()
                             },
-                            shape = RoundedCornerShape(16.dp),
-                            color = WarmObsidianContainer.copy(alpha = 0.92f),
-                            border = BorderStroke(1.dp, CinemaAmber.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0x99000000),
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
-                                .padding(bottom = 8.dp)
+                                .padding(bottom = 6.dp)
                                 .lumaPressScale()
                         ) {
                             Text(
-                                text = "Zoom ${(uiState.zoomScale * 100).toInt()}% · Tap to Reset",
+                                text = "Zoom ${(uiState.zoomScale * 100).toInt()}% · Reset",
                                 style = LumaMonoStyle.copy(color = CinemaAmber),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -1053,7 +1085,7 @@ fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
@@ -1063,7 +1095,7 @@ fun PlayerScreen(
                                 },
                                 modifier = Modifier.testTag("player_lock_button")
                             ) {
-                                Icon(Icons.Rounded.Lock, contentDescription = "Lock screen", tint = WarmIvory)
+                                Icon(Icons.Rounded.Lock, contentDescription = "Lock screen", tint = WarmIvory, modifier = Modifier.size(21.dp))
                             }
                             HudActionPill(
                                 text = String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
@@ -1074,53 +1106,35 @@ fun PlayerScreen(
                                 },
                                 tag = "player_speed_pill"
                             )
-                            // Dedicated One-Tap Opt-In Background Audio Button (OFF by default, resets per session)
-                            Surface(
+                            IconButton(
                                 onClick = {
                                     bumpHudInteraction()
                                     onEnterBackgroundAudio()
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (backgroundPlayActive) {
-                                    CinemaAmber.copy(alpha = 0.24f)
-                                } else {
-                                    WarmObsidianHigh.copy(alpha = 0.8f)
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (backgroundPlayActive) CinemaAmber else WarmBorder
-                                ),
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .lumaPressScale()
-                                    .testTag("player_bg_audio_button")
+                                modifier = Modifier.testTag("player_bg_audio_button")
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Headphones,
-                                        contentDescription = "Play audio in background",
-                                        tint = if (backgroundPlayActive) CinemaAmber else WarmIvory,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = if (backgroundPlayActive) "BG On" else "Background",
-                                        style = LumaMonoStyle.copy(
-                                            color = if (backgroundPlayActive) CinemaAmber else WarmIvory,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    )
-                                }
+                                Icon(
+                                    Icons.Rounded.Headphones,
+                                    contentDescription = "Play audio in background",
+                                    tint = if (backgroundPlayActive) CinemaAmber else WarmIvory,
+                                    modifier = Modifier.size(21.dp)
+                                )
                             }
                         }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            IconButton(
+                                onClick = {
+                                    bumpHudInteraction()
+                                    onEnterPip()
+                                },
+                                modifier = Modifier.testTag("player_pip_button")
+                            ) {
+                                Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "Picture in Picture", tint = WarmIvory, modifier = Modifier.size(21.dp))
+                            }
                             HudActionPill(
                                 text = uiState.aspectRatioMode.shortLabel,
                                 highlighted = uiState.aspectRatioMode != AspectRatioMode.FIT,
@@ -1137,7 +1151,7 @@ fun PlayerScreen(
                                 },
                                 modifier = Modifier.testTag("player_rotate_button")
                             ) {
-                                Icon(Icons.Rounded.ScreenRotation, contentDescription = "Rotate orientation", tint = WarmIvory)
+                                Icon(Icons.Rounded.ScreenRotation, contentDescription = "Rotate orientation", tint = WarmIvory, modifier = Modifier.size(21.dp))
                             }
                         }
                     }
@@ -1145,7 +1159,7 @@ fun PlayerScreen(
             }
         }
 
-        // 10. Robust Playback Error Overlay with Instant Retry
+        // 10. Robust Playback Error Overlay with Instant Retry & Software Decoder Recovery
         if (playbackError != null && !isInPipMode) {
             Box(
                 modifier = Modifier
@@ -1164,7 +1178,7 @@ fun PlayerScreen(
                     border = BorderStroke(1.dp, WarmBorder),
                     modifier = Modifier
                         .padding(24.dp)
-                        .fillMaxWidth(0.9f)
+                        .fillMaxWidth(0.92f)
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),
@@ -1174,10 +1188,10 @@ fun PlayerScreen(
                             Icons.Rounded.ErrorOutline,
                             contentDescription = null,
                             tint = ErrorRed,
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(38.dp)
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text("Unable to Play Stream", style = MaterialTheme.typography.titleLarge, color = WarmIvory)
+                        Text("Unable to Play Video", style = MaterialTheme.typography.titleLarge, color = WarmIvory)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             playbackError ?: "Unknown playback error",
@@ -1185,15 +1199,22 @@ fun PlayerScreen(
                             color = WarmStoneSecondary
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { viewModel.retryPlayback() },
                                 colors = ButtonDefaults.buttonColors(containerColor = CinemaAmber, contentColor = AmoledBlack),
                                 modifier = Modifier.testTag("player_retry_button")
                             ) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text("Retry")
+                            }
+                            Button(
+                                onClick = { viewModel.retryWithSoftwareDecoder() },
+                                colors = ButtonDefaults.buttonColors(containerColor = WarmObsidianHigh, contentColor = TimelineIceCyan),
+                                modifier = Modifier.testTag("player_sw_fallback_button")
+                            ) {
+                                Text("SW Decoder")
                             }
                             Button(
                                 onClick = onNavigateBack,
@@ -1381,9 +1402,9 @@ private fun CinemaTimelineBar(
     val playedFraction = if (seekable) (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) else 1f
     val bufferedFraction = if (seekable) (bufferedPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(playedFraction, 1f) else 1f
 
-    val trackHeight by animateDpAsState(targetValue = if (isDragging) 6.dp else 4.5.dp, label = "timelineTrackHeight")
-    val thumbCoreRadius by animateDpAsState(targetValue = if (isDragging) 8.5.dp else 6.5.dp, label = "timelineThumbCore")
-    val thumbHaloRadius by animateDpAsState(targetValue = if (isDragging) 17.dp else 12.5.dp, label = "timelineThumbHalo")
+    val trackHeight by animateDpAsState(targetValue = if (isDragging) 5.5.dp else 3.5.dp, label = "timelineTrackHeight")
+    val thumbCoreRadius by animateDpAsState(targetValue = if (isDragging) 8.dp else 5.5.dp, label = "timelineThumbCore")
+    val thumbHaloRadius by animateDpAsState(targetValue = if (isDragging) 16.dp else 11.dp, label = "timelineThumbHalo")
 
     val latestDuration by rememberUpdatedState(durationMs)
     val latestOnStart by rememberUpdatedState(onScrubStart)
@@ -1556,20 +1577,6 @@ private fun CinemaTimelineBar(
 }
 
 @Composable
-private fun HudMiniTag(text: String, accent: Color) {
-    Surface(
-        shape = RoundedCornerShape(5.dp),
-        color = accent.copy(alpha = 0.2f)
-    ) {
-        Text(
-            text = text,
-            style = LumaMonoStyle.copy(color = accent, fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
-}
-
-@Composable
 private fun HudActionPill(
     text: String,
     highlighted: Boolean,
@@ -1578,21 +1585,23 @@ private fun HudActionPill(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (highlighted) CinemaAmber.copy(alpha = 0.22f) else WarmObsidianHigh.copy(alpha = 0.8f),
-        border = BorderStroke(1.dp, if (highlighted) CinemaAmber else WarmBorder),
+        shape = RoundedCornerShape(10.dp),
+        color = if (highlighted) CinemaAmber.copy(alpha = 0.18f) else Color.Transparent,
         modifier = Modifier
-            .height(36.dp)
+            .height(40.dp)
             .lumaPressScale()
             .testTag(tag)
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 12.dp)
+            modifier = Modifier.padding(horizontal = 10.dp)
         ) {
             Text(
                 text = text,
-                style = LumaMonoStyle.copy(color = if (highlighted) CinemaAmber else WarmIvory)
+                style = LumaMonoStyle.copy(
+                    color = if (highlighted) CinemaAmber else WarmIvory,
+                    fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium
+                )
             )
         }
     }
@@ -1682,7 +1691,13 @@ private fun readBatteryPercent(context: Context): Int {
 
 private fun readCurrentBrightness(activity: Activity?): Float {
     val attr = activity?.window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-    return if (attr in 0.01f..1.0f) attr else 0.5f
+    if (attr in 0.01f..1.0f) return attr
+    val systemVal = runCatching {
+        activity?.let {
+            Settings.System.getInt(it.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
+        }
+    }.getOrNull()
+    return (systemVal ?: 0.5f).coerceIn(0.05f, 1.0f)
 }
 
 private fun applyWindowBrightness(activity: Activity?, fraction: Float) {
