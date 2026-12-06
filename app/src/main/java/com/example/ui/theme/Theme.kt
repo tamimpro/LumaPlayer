@@ -132,7 +132,8 @@ fun LumaPlayerTheme(
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !isDark
+                // Always keep status bar icons light over the dark Cinema Studio header
+                controller.isAppearanceLightStatusBars = false
                 controller.isAppearanceLightNavigationBars = !isDark
             }
         }

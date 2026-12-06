@@ -68,9 +68,14 @@ import com.example.data.model.LUMA_LANGUAGE_CHOICES
 import com.example.data.model.SeekPrecisionMode
 import com.example.data.model.UserAgentProfile
 import com.example.data.preferences.UserSettings
+import com.example.ui.components.LumaStudioHeader
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.LumaMonoStyle
 import com.example.ui.theme.LumaMotion
+import com.example.ui.theme.StudioHeaderSubtitle
+import com.example.ui.theme.StudioHeaderTitle
+import com.example.ui.theme.lumaPressScale
+import com.example.ui.theme.lumaStaggeredEntrance
 import com.example.ui.viewmodel.MainViewModel
 import kotlin.math.roundToInt
 
@@ -96,33 +101,36 @@ fun AdvancedSettingsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
+        LumaStudioHeader(
             title = {
                 Column {
-                    Text("Advanced Settings")
+                    Text("Advanced Settings", color = StudioHeaderTitle)
                     Text(
                         "Engine, Network Seek, Decoders & Language Rules",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = StudioHeaderSubtitle
                     )
                 }
             },
             navigationIcon = {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.testTag("advanced_settings_back_button")
+                    modifier = Modifier
+                        .lumaPressScale(0.86f)
+                        .testTag("advanced_settings_back_button")
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = StudioHeaderTitle
+                    )
                 }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-            )
+            }
         )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Network Buffer & Seek Engine Controls
@@ -133,7 +141,8 @@ fun AdvancedSettingsScreen(
                     icon = Icons.Rounded.NetworkCheck,
                     expanded = networkExpanded,
                     onToggle = { networkExpanded = !networkExpanded },
-                    headerTag = "adv_section_network"
+                    headerTag = "adv_section_network",
+                    modifier = Modifier.lumaStaggeredEntrance(0)
                 ) {
                     Text("Seek Precision Mode", style = MaterialTheme.typography.labelLarge)
                     Text(
@@ -154,7 +163,8 @@ fun AdvancedSettingsScreen(
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                                ),
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -237,7 +247,8 @@ fun AdvancedSettingsScreen(
                             FilterChip(
                                 selected = settings.userAgentProfile == profile,
                                 onClick = { viewModel.updateAdvancedNetworkSettings(userAgentProfile = profile) },
-                                label = { Text(profile.label) }
+                                label = { Text(profile.label) },
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -274,7 +285,8 @@ fun AdvancedSettingsScreen(
                     icon = Icons.Rounded.Memory,
                     expanded = decoderExpanded,
                     onToggle = { decoderExpanded = !decoderExpanded },
-                    headerTag = "adv_section_decoder"
+                    headerTag = "adv_section_decoder",
+                    modifier = Modifier.lumaStaggeredEntrance(1)
                 ) {
                     Text("Video Decoder Strategy", style = MaterialTheme.typography.labelLarge)
                     Text(
@@ -295,7 +307,8 @@ fun AdvancedSettingsScreen(
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                                ),
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -334,7 +347,8 @@ fun AdvancedSettingsScreen(
                             FilterChip(
                                 selected = settings.maxStreamHeightPx == heightPx,
                                 onClick = { viewModel.updateAdvancedDecoderSettings(maxStreamHeightPx = heightPx) },
-                                label = { Text(label) }
+                                label = { Text(label) },
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -351,7 +365,8 @@ fun AdvancedSettingsScreen(
                     icon = Icons.Rounded.Language,
                     expanded = languageExpanded,
                     onToggle = { languageExpanded = !languageExpanded },
-                    headerTag = "adv_section_language"
+                    headerTag = "adv_section_language",
+                    modifier = Modifier.lumaStaggeredEntrance(2)
                 ) {
                     Text("Preferred Default Audio Language", style = MaterialTheme.typography.labelLarge)
                     Text(
@@ -372,7 +387,8 @@ fun AdvancedSettingsScreen(
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                                ),
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -388,7 +404,8 @@ fun AdvancedSettingsScreen(
                             FilterChip(
                                 selected = settings.preferredSubtitleLanguage == choice.code,
                                 onClick = { viewModel.updateAdvancedLanguageSettings(preferredSubtitleLanguage = choice.code) },
-                                label = { Text(choice.label) }
+                                label = { Text(choice.label) },
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -426,7 +443,8 @@ fun AdvancedSettingsScreen(
                     icon = Icons.Rounded.Tune,
                     expanded = skinCacheExpanded,
                     onToggle = { skinCacheExpanded = !skinCacheExpanded },
-                    headerTag = "adv_section_skin_cache"
+                    headerTag = "adv_section_skin_cache",
+                    modifier = Modifier.lumaStaggeredEntrance(3)
                 ) {
                     AdvancedSliderRow(
                         label = "HUD Controls Auto-Hide Delay",
@@ -478,7 +496,8 @@ fun AdvancedSettingsScreen(
                             FilterChip(
                                 selected = settings.streamCacheSizeMb == mb,
                                 onClick = { viewModel.updateAdvancedSkinAndCacheSettings(streamCacheSizeMb = mb) },
-                                label = { Text(label, style = LumaMonoStyle) }
+                                label = { Text(label, style = LumaMonoStyle) },
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -492,6 +511,7 @@ fun AdvancedSettingsScreen(
                             onClick = { viewModel.clearStreamCache() },
                             modifier = Modifier
                                 .weight(1f)
+                                .lumaPressScale()
                                 .testTag("adv_clear_stream_cache")
                         ) {
                             Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -502,6 +522,7 @@ fun AdvancedSettingsScreen(
                             onClick = { viewModel.clearThumbnailCache() },
                             modifier = Modifier
                                 .weight(1f)
+                                .lumaPressScale()
                                 .testTag("adv_clear_thumb_cache")
                         ) {
                             Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -518,7 +539,9 @@ fun AdvancedSettingsScreen(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .lumaStaggeredEntrance(4)
                 ) {
                     Row(
                         modifier = Modifier
@@ -530,7 +553,7 @@ fun AdvancedSettingsScreen(
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text("Reset All Settings", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Restores all playback, buffer, gesture, and theme preferences to v3.1 defaults.",
+                                "Restores all playback, buffer, gesture, and theme preferences to v3.2 defaults.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -539,7 +562,9 @@ fun AdvancedSettingsScreen(
                             onClick = { showResetConfirm = true },
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed),
                             border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
-                            modifier = Modifier.testTag("adv_reset_all_button")
+                            modifier = Modifier
+                                .lumaPressScale()
+                                .testTag("adv_reset_all_button")
                         ) {
                             Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -558,7 +583,7 @@ fun AdvancedSettingsScreen(
             icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = ErrorRed) },
             title = { Text("Reset All Settings?") },
             text = {
-                Text("This resets theme, buffer tuning, decoder mode, language preferences, and gesture settings back to Luma Player v3.1 defaults. Your playlists and stream bookmarks remain safe.")
+                Text("This resets theme, buffer tuning, decoder mode, language preferences, and gesture settings back to Luma Player v3.2 defaults. Your playlists and stream bookmarks remain safe.")
             },
             confirmButton = {
                 Button(
@@ -567,13 +592,18 @@ fun AdvancedSettingsScreen(
                         showResetConfirm = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ErrorRed, contentColor = Color.White),
-                    modifier = Modifier.testTag("adv_confirm_reset_button")
+                    modifier = Modifier
+                        .lumaPressScale()
+                        .testTag("adv_confirm_reset_button")
                 ) {
                     Text("Reset Defaults")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = { showResetConfirm = false },
+                    modifier = Modifier.lumaPressScale(0.95f)
+                ) { Text("Cancel") }
             }
         )
     }
@@ -587,6 +617,7 @@ private fun ExpandableAdvancedSection(
     expanded: Boolean,
     onToggle: () -> Unit,
     headerTag: String,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val chevronRotation by animateFloatAsState(
@@ -599,7 +630,7 @@ private fun ExpandableAdvancedSection(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = tween(durationMillis = LumaMotion.STANDARD_MS))
     ) {
@@ -609,6 +640,7 @@ private fun ExpandableAdvancedSection(
                 color = Color.Transparent,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .lumaPressScale(0.985f)
                     .testTag(headerTag)
             ) {
                 Row(
@@ -669,22 +701,31 @@ private fun AdvancedToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Row(
+    Surface(
+        onClick = { onCheckedChange(!checked) },
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .lumaPressScale(0.985f)
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

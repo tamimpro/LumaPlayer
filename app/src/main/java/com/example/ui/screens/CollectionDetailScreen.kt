@@ -19,14 +19,11 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,9 +31,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.VideoItemEntity
+import com.example.ui.components.LumaStudioHeader
 import com.example.ui.components.VideoListRowCard
+import com.example.ui.theme.CinemaAmber
+import com.example.ui.theme.StudioHeaderSubtitle
+import com.example.ui.theme.StudioHeaderTitle
+import com.example.ui.theme.lumaPressScale
+import com.example.ui.theme.lumaStaggeredEntrance
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollectionDetailScreen(
     title: String,
@@ -55,44 +57,56 @@ fun CollectionDetailScreen(
     clearAllLabel: String = "Clear"
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
+        LumaStudioHeader(
             title = {
                 Column {
-                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        subtitle,
+                        text = title,
+                        color = StudioHeaderTitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = StudioHeaderSubtitle
                     )
                 }
             },
             navigationIcon = {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.testTag("collection_back_button")
+                    modifier = Modifier
+                        .lumaPressScale(0.86f)
+                        .testTag("collection_back_button")
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = StudioHeaderTitle
+                    )
                 }
             },
             actions = {
                 if (onClearAll != null && videos.isNotEmpty()) {
-                    TextButton(onClick = onClearAll) {
+                    TextButton(
+                        onClick = onClearAll,
+                        colors = ButtonDefaults.textButtonColors(contentColor = CinemaAmber),
+                        modifier = Modifier.lumaPressScale(0.94f)
+                    ) {
                         Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(clearAllLabel)
                     }
                 }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-            )
+            }
         )
 
         if (videos.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
@@ -104,6 +118,8 @@ fun CollectionDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .lumaStaggeredEntrance(0)
+                        .lumaPressScale()
                         .testTag("collection_play_all_button")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -132,7 +148,7 @@ fun CollectionDetailScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 itemsIndexed(videos, key = { _, v -> v.uri }) { index, video ->
@@ -147,7 +163,9 @@ fun CollectionDetailScreen(
                         onRenameFile = { onRenameVideo(video) },
                         onDeleteFile = { onDeleteVideo(video) },
                         onRemoveFromPlaylist = onRemoveFromPlaylist?.let { fn -> { fn(video) } },
-                        modifier = Modifier.animateItem()
+                        modifier = Modifier
+                            .animateItem()
+                            .lumaStaggeredEntrance(index + 1)
                     )
                 }
             }

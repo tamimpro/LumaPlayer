@@ -2,14 +2,24 @@ package com.example.ui.components
 
 import android.net.Uri
 import android.os.Environment
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -46,6 +57,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +68,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -74,6 +89,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
 import coil.request.videoFrameMillis
 import com.example.R
@@ -86,9 +102,72 @@ import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.HdrGold
 import com.example.ui.theme.HwDecodeGreen
 import com.example.ui.theme.LumaMonoStyle
+import com.example.ui.theme.StudioHeaderAccentBorder
+import com.example.ui.theme.StudioHeaderEnd
+import com.example.ui.theme.StudioHeaderMid
+import com.example.ui.theme.StudioHeaderStart
+import com.example.ui.theme.StudioHeaderSubtitle
+import com.example.ui.theme.StudioHeaderTitle
 import com.example.ui.theme.WarmObsidianLow
 import com.example.ui.theme.lumaPressScale
 import java.io.File
+
+/**
+ * Elevated Cinema Studio Top Header with a rich obsidian-espresso gradient background
+ * and subtle warm-gold bottom accent hairline for a distinct, executive look in both Light and Dark themes.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LumaStudioHeader(
+    title: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        StudioHeaderStart,
+                        StudioHeaderMid,
+                        StudioHeaderEnd
+                    )
+                )
+            )
+    ) {
+        TopAppBar(
+            title = title,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            windowInsets = WindowInsets.statusBars,
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                scrolledContainerColor = Color.Transparent,
+                navigationIconContentColor = StudioHeaderTitle,
+                titleContentColor = StudioHeaderTitle,
+                actionIconContentColor = StudioHeaderTitle
+            )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            StudioHeaderAccentBorder,
+                            CinemaAmber.copy(alpha = 0.45f),
+                            StudioHeaderAccentBorder,
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+    }
+}
 
 @Composable
 fun LumaBrandMark(modifier: Modifier = Modifier) {
@@ -102,16 +181,40 @@ fun LumaBrandMark(modifier: Modifier = Modifier) {
             contentDescription = "Luma Player logo",
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .border(
+                    width = 1.dp,
+                    color = CinemaAmber.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(10.dp)
+                )
         )
-        Text(
-            text = "LUMA",
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+        Column(verticalArrangement = Arrangement.Center) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "LUMA",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = StudioHeaderTitle
+                    )
+                )
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(CinemaAmber)
+                )
+            }
+            Text(
+                text = "CINEMA PLAYER",
+                style = LumaMonoStyle.copy(
+                    color = StudioHeaderSubtitle
+                )
             )
-        )
+        }
     }
 }
 
@@ -138,16 +241,52 @@ fun VideoThumbnailBox(
             .build()
     }
 
+    var isLoaded by remember(uri) { mutableStateOf(false) }
+    val pulseTransition = rememberInfiniteTransition(label = "thumbPulse")
+    val shimmerAlpha by pulseTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.60f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "thumbShimmerAlpha"
+    )
+    val imageScale by animateFloatAsState(
+        targetValue = if (isLoaded) 1f else 1.05f,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "thumbSettleScale"
+    )
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
+        if (!isLoaded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = shimmerAlpha * 0.25f)
+                    )
+            )
+        }
         AsyncImage(
             model = request,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            onState = { state ->
+                if (state is AsyncImagePainter.State.Success) {
+                    isLoaded = true
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = imageScale
+                    scaleY = imageScale
+                }
         )
 
         Box(
@@ -304,7 +443,9 @@ fun VideoListRowCard(
             Column(horizontalAlignment = Alignment.End) {
                 IconButton(
                     onClick = onToggleFavorite,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier
+                        .size(40.dp)
+                        .lumaPressScale(0.88f)
                 ) {
                     Icon(
                         imageVector = if (video.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -318,6 +459,7 @@ fun VideoListRowCard(
                         onClick = { menuExpanded = true },
                         modifier = Modifier
                             .size(40.dp)
+                            .lumaPressScale(0.88f)
                             .testTag("video_menu_button")
                     ) {
                         Icon(
@@ -561,6 +703,7 @@ fun StoragePermissionHero(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
+                    .lumaPressScale()
                     .testTag("grant_all_files_button")
             ) {
                 Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null)
@@ -577,6 +720,7 @@ fun StoragePermissionHero(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .lumaPressScale()
                         .testTag("grant_video_access_button")
                 ) {
                     Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -588,6 +732,7 @@ fun StoragePermissionHero(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .lumaPressScale()
                         .testTag("empty_stream_button")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -646,6 +791,7 @@ fun NoLocalVideosHero(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .lumaPressScale()
                         .testTag("rescan_empty_button")
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -657,6 +803,7 @@ fun NoLocalVideosHero(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .lumaPressScale()
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -760,7 +907,9 @@ fun MoveVideoDialog(
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHigh
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .lumaPressScale(0.98f, enabled = !isCurrent)
                     ) {
                         Row(
                             modifier = Modifier
@@ -931,7 +1080,9 @@ fun AddToPlaylistDialog(
                             onClick = { onSelectPlaylist(playlist) },
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .lumaPressScale(0.98f)
                         ) {
                             Row(
                                 modifier = Modifier

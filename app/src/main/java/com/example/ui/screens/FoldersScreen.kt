@@ -44,6 +44,7 @@ import com.example.ui.components.StoragePermissionHero
 import com.example.ui.components.VideoThumbnailBox
 import com.example.ui.theme.LumaMonoStyle
 import com.example.ui.theme.lumaPressScale
+import com.example.ui.theme.lumaStaggeredEntrance
 
 @Composable
 fun FoldersScreen(
@@ -90,6 +91,8 @@ fun FoldersScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .lumaStaggeredEntrance(0)
+                        .lumaPressScale(0.985f)
                         .testTag("upgrade_all_files_banner")
                 ) {
                     Row(
@@ -117,7 +120,10 @@ fun FoldersScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        TextButton(onClick = onRequestAllFilesAccess) {
+                        TextButton(
+                            onClick = onRequestAllFilesAccess,
+                            modifier = Modifier.lumaPressScale(0.94f)
+                        ) {
                             Text("Allow")
                         }
                     }
@@ -138,7 +144,9 @@ fun FoldersScreen(
                         ContinueWatchingCard(
                             video = video,
                             onClick = { onResumeVideo(continueWatching, index) },
-                            modifier = Modifier.animateItem()
+                            modifier = Modifier
+                                .animateItem()
+                                .lumaStaggeredEntrance(index)
                         )
                     }
                 }
@@ -177,6 +185,7 @@ fun FoldersScreen(
                         onClick = onRescanDevice,
                         modifier = Modifier
                             .size(44.dp)
+                            .lumaPressScale(0.86f)
                             .testTag("folders_rescan_button")
                     ) {
                         Icon(
@@ -187,11 +196,13 @@ fun FoldersScreen(
                     }
                 }
             }
-            items(folders, key = { it.folderUri }) { folder ->
+            itemsIndexed(folders, key = { _, f -> f.folderUri }) { index, folder ->
                 FolderCard(
                     folder = folder,
                     onClick = { onOpenFolder(folder) },
-                    modifier = Modifier.animateItem()
+                    modifier = Modifier
+                        .animateItem()
+                        .lumaStaggeredEntrance(index)
                 )
             }
         }

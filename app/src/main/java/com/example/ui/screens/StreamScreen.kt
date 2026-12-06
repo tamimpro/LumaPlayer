@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -57,6 +57,7 @@ import com.example.data.model.StreamProtocol
 import com.example.ui.theme.LumaMonoStyle
 import com.example.ui.theme.LumaMotion
 import com.example.ui.theme.lumaPressScale
+import com.example.ui.theme.lumaStaggeredEntrance
 
 private data class HeaderEntry(val key: String, val value: String)
 
@@ -120,7 +121,9 @@ fun StreamScreen(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .lumaStaggeredEntrance(0)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -189,7 +192,8 @@ fun StreamScreen(
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                                ),
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -203,6 +207,7 @@ fun StreamScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .lumaPressScale(0.985f)
                             .testTag("stream_headers_toggle")
                     ) {
                         Row(
@@ -294,7 +299,10 @@ fun StreamScreen(
                                         singleLine = true,
                                         modifier = Modifier.weight(0.55f)
                                     )
-                                    IconButton(onClick = { customHeaders.removeAt(idx) }) {
+                                    IconButton(
+                                        onClick = { customHeaders.removeAt(idx) },
+                                        modifier = Modifier.lumaPressScale(0.86f)
+                                    ) {
                                         Icon(Icons.Rounded.Close, contentDescription = "Remove custom header")
                                     }
                                 }
@@ -302,7 +310,9 @@ fun StreamScreen(
 
                             OutlinedButton(
                                 onClick = { customHeaders.add(HeaderEntry("", "")) },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .lumaPressScale()
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -326,6 +336,7 @@ fun StreamScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(50.dp)
+                                .lumaPressScale()
                                 .testTag("stream_play_button")
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -336,6 +347,7 @@ fun StreamScreen(
                             onClick = { submit(pin = true) },
                             modifier = Modifier
                                 .height(50.dp)
+                                .lumaPressScale()
                                 .testTag("stream_save_play_button")
                         ) {
                             Icon(Icons.Rounded.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -375,7 +387,7 @@ fun StreamScreen(
                 }
             }
         } else {
-            items(bookmarks, key = { it.id }) { bookmark ->
+            itemsIndexed(bookmarks, key = { _, b -> b.id }) { index, bookmark ->
                 val headersCount = remember(bookmark.headersJson) { parseHeaders(bookmark.headersJson).size }
                 Surface(
                     onClick = { onPlayBookmark(bookmark) },
@@ -388,6 +400,7 @@ fun StreamScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateItem()
+                        .lumaStaggeredEntrance(index + 1)
                         .lumaPressScale(0.985f)
                         .testTag("stream_bookmark_${bookmark.id}")
                 ) {
@@ -432,14 +445,20 @@ fun StreamScreen(
                             }
                         }
 
-                        IconButton(onClick = { onTogglePinBookmark(bookmark) }) {
+                        IconButton(
+                            onClick = { onTogglePinBookmark(bookmark) },
+                            modifier = Modifier.lumaPressScale(0.86f)
+                        ) {
                             Icon(
                                 if (bookmark.isPinned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                                 contentDescription = "Pin stream",
                                 tint = if (bookmark.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { onDeleteBookmark(bookmark.id) }) {
+                        IconButton(
+                            onClick = { onDeleteBookmark(bookmark.id) },
+                            modifier = Modifier.lumaPressScale(0.86f)
+                        ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete stream")
                         }
                     }

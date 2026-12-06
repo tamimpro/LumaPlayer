@@ -43,6 +43,8 @@ import com.example.data.repository.StorageAccessState
 import com.example.ui.components.NoLocalVideosHero
 import com.example.ui.components.StoragePermissionHero
 import com.example.ui.components.VideoListRowCard
+import com.example.ui.theme.lumaPressScale
+import com.example.ui.theme.lumaStaggeredEntrance
 
 @Composable
 fun VideosScreen(
@@ -81,7 +83,10 @@ fun VideosScreen(
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
+                        IconButton(
+                            onClick = { onSearchQueryChange("") },
+                            modifier = Modifier.lumaPressScale(0.86f)
+                        ) {
                             Icon(Icons.Rounded.Clear, contentDescription = "Clear search")
                         }
                     }
@@ -115,7 +120,9 @@ fun VideosScreen(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ),
-                        modifier = Modifier.testTag("videos_favorites_filter_chip")
+                        modifier = Modifier
+                            .lumaPressScale(0.94f)
+                            .testTag("videos_favorites_filter_chip")
                     )
 
                     Box {
@@ -124,7 +131,9 @@ fun VideosScreen(
                             onClick = { sortMenuExpanded = true },
                             label = { Text(sortOption.label) },
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null) },
-                            modifier = Modifier.testTag("videos_sort_chip")
+                            modifier = Modifier
+                                .lumaPressScale(0.94f)
+                                .testTag("videos_sort_chip")
                         )
                         DropdownMenu(
                             expanded = sortMenuExpanded,
@@ -202,7 +211,9 @@ fun VideosScreen(
                         onMoveFile = { onMoveVideo(video) },
                         onRenameFile = { onRenameVideo(video) },
                         onDeleteFile = { onDeleteVideo(video) },
-                        modifier = Modifier.animateItem()
+                        modifier = Modifier
+                            .animateItem()
+                            .lumaStaggeredEntrance(index)
                     )
                 }
             }

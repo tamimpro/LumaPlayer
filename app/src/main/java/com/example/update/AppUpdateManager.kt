@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -129,6 +130,8 @@ class AppUpdateManager(private val context: Context) {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                putExtra(Intent.EXTRA_RETURN_RESULT, false)
             }
             context.startActivity(installIntent)
             true
@@ -137,18 +140,31 @@ class AppUpdateManager(private val context: Context) {
 
     suspend fun fetchLatestRelease(): Result<GitHubReleaseInfo?> = withContext(Dispatchers.IO) {
         runCatching {
-            val latestObj = fetchJsonObject(GITHUB_LATEST_RELEASE_API)
-            if (latestObj != null) {
-                parseReleaseJson(latestObj)?.let { return@runCatching it }
-            }
-            // Fallback to releases list if repository has only prereleases or untagged latest
-            val listArray = fetchJsonArray(GITHUB_RELEASES_LIST_API) ?: return@runCatching null
-            for (i in 0 until listArray.length()) {
-                val obj = listArray.optJSONObject(i) ?: continue
-                if (obj.optBoolean("draft", false)) continue
-                parseReleaseJson(obj)?.let { return@runCatching it }
-            }
-            null
+            val candidates = mutableListOf<GitHubReleaseInfo>()
+
+            // 1. Check GitHub's /releases/latest pointer with cache bypassed
+            runCatching { fetchJsonObject(GITHUB_LATEST_RELEASE_API) }
+                .getOrNull()
+                ?.let { obj ->
+                    if (!obj.optBoolean("draft", false)) {
+                        parseReleaseJson(obj)?.let { candidates.add(it) }
+                    }
+                }
+
+            // 2. Also scan recent releases so a newly published tag (e.g. v3.2.0) is found
+            // immediately even if /releases/latest lags or isn't flagged latest yet.
+            runCatching { fetchJsonArray(GITHUB_RELEASES_LIST_API) }
+                .getOrNull()
+                ?.let { listArray ->
+                    for (i in 0 until listArray.length()) {
+                        val obj = listArray.optJSONObject(i) ?: continue
+                        if (obj.optBoolean("draft", false)) continue
+                        parseReleaseJson(obj)?.let { candidates.add(it) }
+                    }
+                }
+
+            // Pick the release with the highest semantic version that contains a valid APK asset
+            candidates.maxWithOrNull { a, b -> compareVersions(a.versionName, b.versionName) }
         }
     }
 
@@ -180,6 +196,7 @@ class AppUpdateManager(private val context: Context) {
         try {
             val request = Request.Builder()
                 .url(release.apkDownloadUrl)
+                .cacheControl(CacheControl.FORCE_NETWORK)
                 .header("User-Agent", "LumaPlayer/${BuildConfig.VERSION_NAME}")
                 .header("Accept", "application/octet-stream")
                 .build()
@@ -284,6 +301,8 @@ class AppUpdateManager(private val context: Context) {
     private fun fetchJsonObject(url: String): JSONObject? {
         val request = Request.Builder()
             .url(url)
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .header("Cache-Control", "no-cache")
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "LumaPlayer/${BuildConfig.VERSION_NAME}")
             .build()
@@ -298,6 +317,8 @@ class AppUpdateManager(private val context: Context) {
     private fun fetchJsonArray(url: String): JSONArray? {
         val request = Request.Builder()
             .url(url)
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .header("Cache-Control", "no-cache")
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "LumaPlayer/${BuildConfig.VERSION_NAME}")
             .build()
@@ -355,7 +376,7 @@ class AppUpdateManager(private val context: Context) {
         const val GITHUB_OWNER = "tamimpro"
         const val GITHUB_REPO = "LumaPlayer"
         const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-        const val GITHUB_RELEASES_LIST_API = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases?per_page=5"
+        const val GITHUB_RELEASES_LIST_API = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases?per_page=10"
         const val GITHUB_RELEASES_PAGE = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
 
         fun normalizeVersion(raw: String): String {
@@ -367,21 +388,25 @@ class AppUpdateManager(private val context: Context) {
                 .trim()
         }
 
-        fun isRemoteVersionNewer(remoteVersion: String, currentVersion: String): Boolean {
-            val remoteParts = normalizeVersion(remoteVersion)
+        fun compareVersions(a: String, b: String): Int {
+            val aParts = normalizeVersion(a)
                 .split('.')
                 .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
-            val currentParts = normalizeVersion(currentVersion)
+            val bParts = normalizeVersion(b)
                 .split('.')
                 .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
 
-            val maxLen = maxOf(remoteParts.size, currentParts.size)
+            val maxLen = maxOf(aParts.size, bParts.size)
             for (i in 0 until maxLen) {
-                val r = remoteParts.getOrElse(i) { 0 }
-                val c = currentParts.getOrElse(i) { 0 }
-                if (r != c) return r > c
+                val av = aParts.getOrElse(i) { 0 }
+                val bv = bParts.getOrElse(i) { 0 }
+                if (av != bv) return av.compareTo(bv)
             }
-            return false
+            return 0
+        }
+
+        fun isRemoteVersionNewer(remoteVersion: String, currentVersion: String): Boolean {
+            return compareVersions(remoteVersion, currentVersion) > 0
         }
     }
 }

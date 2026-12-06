@@ -57,10 +57,14 @@ import com.example.data.model.PlayerOrientationMode
 import com.example.data.model.SubtitleEdgeStyle
 import com.example.data.preferences.UserSettings
 import com.example.data.repository.StorageAccessState
+import com.example.ui.components.LumaStudioHeader
 import com.example.ui.theme.BoostAmber
 import com.example.ui.theme.HwDecodeGreen
 import com.example.ui.theme.LumaMonoStyle
+import com.example.ui.theme.StudioHeaderSubtitle
+import com.example.ui.theme.StudioHeaderTitle
 import com.example.ui.theme.lumaPressScale
+import com.example.ui.theme.lumaStaggeredEntrance
 import com.example.ui.viewmodel.MainViewModel
 import com.example.update.AppUpdateState
 import java.util.Locale
@@ -81,24 +85,36 @@ fun SettingsScreen(
     val displayReport = remember(context) { inspectDisplaySummary(context as? Activity) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Settings") },
+        LumaStudioHeader(
+            title = {
+                Column {
+                    Text("Settings", color = StudioHeaderTitle)
+                    Text(
+                        "Playback, Appearance, Storage & Updates",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioHeaderSubtitle
+                    )
+                }
+            },
             navigationIcon = {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.testTag("settings_back_button")
+                    modifier = Modifier
+                        .lumaPressScale(0.86f)
+                        .testTag("settings_back_button")
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = StudioHeaderTitle
+                    )
                 }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-            )
+            }
         )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Advanced Settings Power-User Hub Card
@@ -110,6 +126,7 @@ fun SettingsScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .lumaStaggeredEntrance(0)
                         .lumaPressScale()
                         .testTag("open_advanced_settings_button")
                 ) {
@@ -155,7 +172,10 @@ fun SettingsScreen(
 
             // File Access & Storage Control Card
             item {
-                SettingsSectionCard(title = "File & Storage Access") {
+                SettingsSectionCard(
+                    title = "File & Storage Access",
+                    modifier = Modifier.lumaStaggeredEntrance(1)
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -197,6 +217,7 @@ fun SettingsScreen(
                                 onClick = onRequestAllFilesAccess,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .lumaPressScale()
                                     .testTag("settings_grant_all_files")
                             ) {
                                 Text("Grant All Files Access")
@@ -204,7 +225,9 @@ fun SettingsScreen(
                         } else {
                             OutlinedButton(
                                 onClick = onRequestAllFilesAccess,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .lumaPressScale()
                             ) {
                                 Text("Manage Access")
                             }
@@ -212,7 +235,9 @@ fun SettingsScreen(
                         if (!storageAccess.canScanDevice) {
                             OutlinedButton(
                                 onClick = onRequestVideoAccess,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .lumaPressScale()
                             ) {
                                 Text("Videos Only")
                             }
@@ -220,7 +245,10 @@ fun SettingsScreen(
                     }
                     if (storageAccess.canScanDevice) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        TextButton(onClick = { viewModel.scanDeviceLibrary(silent = false) }) {
+                        TextButton(
+                            onClick = { viewModel.scanDeviceLibrary(silent = false) },
+                            modifier = Modifier.lumaPressScale(0.95f)
+                        ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Re-scan Device Storage Now")
@@ -231,7 +259,10 @@ fun SettingsScreen(
 
             // Hardware & Display Capabilities Card
             item {
-                SettingsSectionCard(title = "Display & Hardware Engine") {
+                SettingsSectionCard(
+                    title = "Display & Hardware Engine",
+                    modifier = Modifier.lumaStaggeredEntrance(2)
+                ) {
                     Text(
                         text = displayReport,
                         style = LumaMonoStyle.copy(color = HwDecodeGreen)
@@ -247,7 +278,10 @@ fun SettingsScreen(
 
             // Appearance
             item {
-                SettingsSectionCard(title = "Appearance & Theme") {
+                SettingsSectionCard(
+                    title = "Appearance & Theme",
+                    modifier = Modifier.lumaStaggeredEntrance(3)
+                ) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -261,7 +295,9 @@ fun SettingsScreen(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 ),
-                                modifier = Modifier.testTag("theme_chip_${mode.name}")
+                                modifier = Modifier
+                                    .lumaPressScale(0.94f)
+                                    .testTag("theme_chip_${mode.name}")
                             )
                         }
                     }
@@ -270,7 +306,10 @@ fun SettingsScreen(
 
             // Playback & 19.5:9 Defaults
             item {
-                SettingsSectionCard(title = "Playback & 19.5:9 Display") {
+                SettingsSectionCard(
+                    title = "Playback & 19.5:9 Display",
+                    modifier = Modifier.lumaStaggeredEntrance(4)
+                ) {
                     Text("Default Aspect Ratio", style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(6.dp))
                     FlowRow(
@@ -281,7 +320,8 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.defaultAspectRatio == mode,
                                 onClick = { viewModel.updateDefaultAspectRatio(mode) },
-                                label = { Text(mode.shortLabel) }
+                                label = { Text(mode.shortLabel) },
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -297,7 +337,8 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.defaultOrientation == mode,
                                 onClick = { viewModel.updateDefaultOrientation(mode) },
-                                label = { Text(mode.label) }
+                                label = { Text(mode.label) },
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -338,7 +379,10 @@ fun SettingsScreen(
 
             // Touch & Gesture Customizer
             item {
-                SettingsSectionCard(title = "Gesture Controls") {
+                SettingsSectionCard(
+                    title = "Gesture Controls",
+                    modifier = Modifier.lumaStaggeredEntrance(5)
+                ) {
                     SettingsToggleRow(
                         title = "Left-Side Brightness Swipe",
                         subtitle = "Slide vertically on left half to adjust screen brightness",
@@ -372,7 +416,8 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.doubleTapSkipSeconds == secs,
                                 onClick = { viewModel.updateGestureSettings(doubleTapSeconds = secs) },
-                                label = { Text("${secs}s", style = LumaMonoStyle) }
+                                label = { Text("${secs}s", style = LumaMonoStyle) },
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -398,7 +443,10 @@ fun SettingsScreen(
 
             // Subtitle Defaults
             item {
-                SettingsSectionCard(title = "Subtitle Defaults") {
+                SettingsSectionCard(
+                    title = "Subtitle Defaults",
+                    modifier = Modifier.lumaStaggeredEntrance(6)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -422,7 +470,8 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.subtitleEdgeStyle == style,
                                 onClick = { viewModel.updateSubtitleDefaults(edgeStyle = style) },
-                                label = { Text(style.label) }
+                                label = { Text(style.label) },
+                                modifier = Modifier.lumaPressScale(0.94f)
                             )
                         }
                     }
@@ -431,7 +480,10 @@ fun SettingsScreen(
 
             // App Updates & About Card
             item {
-                SettingsSectionCard(title = "About & App Updates") {
+                SettingsSectionCard(
+                    title = "About & App Updates",
+                    modifier = Modifier.lumaStaggeredEntrance(7)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -474,6 +526,7 @@ fun SettingsScreen(
                         enabled = !isChecking,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .lumaPressScale(enabled = !isChecking)
                             .testTag("settings_check_updates_button")
                     ) {
                         if (isChecking) {
@@ -506,13 +559,14 @@ fun SettingsScreen(
 @Composable
 private fun SettingsSectionCard(
     title: String,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -529,18 +583,27 @@ private fun SettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Row(
+    Surface(
+        onClick = { onCheckedChange(!checked) },
+        shape = RoundedCornerShape(12.dp),
+        color = androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .lumaPressScale(0.985f)
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

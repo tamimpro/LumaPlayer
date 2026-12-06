@@ -15,6 +15,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -313,6 +314,13 @@ fun PlayerScreen(
                 }
             }
 
+            val hasVideoFrame = uiState.videoWidth > 0 && uiState.videoHeight > 0
+            val videoRevealScale by animateFloatAsState(
+                targetValue = if (hasVideoFrame) 1f else 0.965f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                label = "videoRevealScale"
+            )
+
             AndroidView(
                 factory = { ctx ->
                     SurfaceView(ctx).apply {
@@ -333,10 +341,25 @@ fun PlayerScreen(
                 modifier = Modifier
                     .size(width = widthDp, height = heightDp)
                     .graphicsLayer {
-                        scaleX = uiState.zoomScale
-                        scaleY = uiState.zoomScale
+                        val combinedScale = uiState.zoomScale * videoRevealScale
+                        scaleX = combinedScale
+                        scaleY = combinedScale
                     }
             )
+
+            // Smooth cinema curtain that dissolves cleanly as soon as the video frame is ready
+            AnimatedVisibility(
+                visible = !hasVideoFrame,
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(260, easing = FastOutSlowInEasing)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(AmoledBlack)
+                )
+            }
         }
 
         // 2. Optimized Native SubtitleView — diffs style & cues to avoid redundant View invalidations

@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -95,6 +96,16 @@ class PlayerActivity : ComponentActivity() {
             startService(Intent(this, LumaPlaybackService::class.java))
         }
         connectMediaController()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            LumaCrashGuard.safelyRun("overrideCloseTransition") {
+                overrideActivityTransition(
+                    OVERRIDE_TRANSITION_CLOSE,
+                    android.R.anim.fade_in,
+                    R.anim.luma_player_exit
+                )
+            }
+        }
 
         // Handle external ACTION_VIEW video intents (local files or network stream links)
         handleIncomingViewIntent(intent)
@@ -307,6 +318,16 @@ class PlayerActivity : ComponentActivity() {
             isPlaying = state.isPlaying,
             autoEnter = viewModel.settings.value.autoEnterPip
         )
+    }
+
+    override fun finish() {
+        super.finish()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            LumaCrashGuard.safelyRun("legacyCloseTransition") {
+                @Suppress("DEPRECATION")
+                overridePendingTransition(android.R.anim.fade_in, R.anim.luma_player_exit)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -550,7 +571,18 @@ class PlayerActivity : ComponentActivity() {
             val intent = Intent(context, PlayerActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
-            context.startActivity(intent)
+            val options = LumaCrashGuard.safely("buildPlayerLaunchAnim", null) {
+                ActivityOptionsCompat.makeCustomAnimation(
+                    context,
+                    R.anim.luma_player_enter,
+                    android.R.anim.fade_out
+                ).toBundle()
+            }
+            if (options != null) {
+                context.startActivity(intent, options)
+            } else {
+                context.startActivity(intent)
+            }
         }
     }
 }

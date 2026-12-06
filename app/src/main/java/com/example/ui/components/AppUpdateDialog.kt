@@ -53,6 +53,7 @@ import com.example.data.model.FormatUtils
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.HwDecodeGreen
 import com.example.ui.theme.LumaMonoStyle
+import com.example.ui.theme.lumaPressScale
 import com.example.update.AppUpdateState
 import com.example.update.GitHubReleaseInfo
 import java.util.Locale
@@ -221,13 +222,17 @@ private fun UpdateAvailableContent(
     ) {
         TextButton(
             onClick = onLater,
-            modifier = Modifier.testTag("update_later_button")
+            modifier = Modifier
+                .lumaPressScale(0.95f)
+                .testTag("update_later_button")
         ) {
             Text("Later")
         }
         Button(
             onClick = onDownload,
-            modifier = Modifier.testTag("update_download_button")
+            modifier = Modifier
+                .lumaPressScale()
+                .testTag("update_download_button")
         ) {
             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
@@ -340,7 +345,9 @@ private fun DownloadingUpdateContent(
     ) {
         OutlinedButton(
             onClick = onCancel,
-            modifier = Modifier.testTag("update_cancel_download_button")
+            modifier = Modifier
+                .lumaPressScale()
+                .testTag("update_cancel_download_button")
         ) {
             Text("Cancel")
         }
@@ -407,13 +414,18 @@ private fun ReadyToInstallContent(
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextButton(onClick = onDismiss) {
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.lumaPressScale(0.95f)
+        ) {
             Text("Close")
         }
         if (state.needsInstallPermission) {
             Button(
                 onClick = onAllowUnknownSources,
-                modifier = Modifier.testTag("update_allow_unknown_sources_button")
+                modifier = Modifier
+                    .lumaPressScale()
+                    .testTag("update_allow_unknown_sources_button")
             ) {
                 Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
@@ -422,7 +434,9 @@ private fun ReadyToInstallContent(
         } else {
             Button(
                 onClick = onInstallNow,
-                modifier = Modifier.testTag("update_install_now_button")
+                modifier = Modifier
+                    .lumaPressScale()
+                    .testTag("update_install_now_button")
             ) {
                 Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
@@ -467,14 +481,23 @@ private fun UpdateErrorContent(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextButton(onClick = onDismiss) { Text("Close") }
-        OutlinedButton(onClick = onOpenBrowser) {
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.lumaPressScale(0.95f)
+        ) { Text("Close") }
+        OutlinedButton(
+            onClick = onOpenBrowser,
+            modifier = Modifier.lumaPressScale()
+        ) {
             Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(4.dp))
             Text("GitHub")
         }
         if (state.retryRelease != null) {
-            Button(onClick = onRetry) { Text("Retry") }
+            Button(
+                onClick = onRetry,
+                modifier = Modifier.lumaPressScale()
+            ) { Text("Retry") }
         }
     }
 }

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.PlaylistWithCount
 import com.example.ui.theme.LumaMonoStyle
 import com.example.ui.theme.lumaPressScale
+import com.example.ui.theme.lumaStaggeredEntrance
 
 @Composable
 fun PlaylistsScreen(
@@ -85,6 +86,7 @@ fun PlaylistsScreen(
                     onClick = onOpenFavorites,
                     modifier = Modifier
                         .weight(1f)
+                        .lumaStaggeredEntrance(0)
                         .testTag("smart_favorites_card")
                 )
                 SmartCollectionCard(
@@ -95,6 +97,7 @@ fun PlaylistsScreen(
                     onClick = onOpenHistory,
                     modifier = Modifier
                         .weight(1f)
+                        .lumaStaggeredEntrance(1)
                         .testTag("smart_history_card")
                 )
             }
@@ -115,7 +118,9 @@ fun PlaylistsScreen(
                 )
                 FilledTonalButton(
                     onClick = { showCreateDialog = true },
-                    modifier = Modifier.testTag("create_playlist_button")
+                    modifier = Modifier
+                        .lumaPressScale(0.94f)
+                        .testTag("create_playlist_button")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -154,7 +159,7 @@ fun PlaylistsScreen(
                 }
             }
         } else {
-            items(playlists, key = { it.id }) { playlist ->
+            itemsIndexed(playlists, key = { _, p -> p.id }) { index, playlist ->
                 Surface(
                     onClick = { onOpenPlaylist(playlist) },
                     shape = RoundedCornerShape(16.dp),
@@ -163,6 +168,7 @@ fun PlaylistsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateItem()
+                        .lumaStaggeredEntrance(index + 2)
                         .lumaPressScale(0.985f)
                         .testTag("playlist_card_${playlist.id}")
                 ) {
@@ -192,10 +198,16 @@ fun PlaylistsScreen(
                                 style = LumaMonoStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                         }
-                        IconButton(onClick = { renamingTarget = playlist }) {
+                        IconButton(
+                            onClick = { renamingTarget = playlist },
+                            modifier = Modifier.lumaPressScale(0.86f)
+                        ) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Rename playlist")
                         }
-                        IconButton(onClick = { onDeletePlaylist(playlist.id) }) {
+                        IconButton(
+                            onClick = { onDeletePlaylist(playlist.id) },
+                            modifier = Modifier.lumaPressScale(0.86f)
+                        ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete playlist")
                         }
                     }

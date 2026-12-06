@@ -1,23 +1,24 @@
-# Luma Player v3.1
+# Luma Player v3.2
 
-![Version](https://img.shields.io/badge/version-3.1.0-b4690e?style=flat-square)
+![Version](https://img.shields.io/badge/version-3.2.0-b4690e?style=flat-square)
 ![Platform](https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square)
 ![Engine](https://img.shields.io/badge/Media3-ExoPlayer%201.5.1%20%2B%20FFmpeg-38e8ff?style=flat-square)
 
-**A modern Android video player built for universal format playback, minimal cinema controls, local media management, lag-free network streaming, and seamless in-app GitHub updates.**
+**A modern Android video player built for universal format playback, minimal cinema controls, local media management, lag-free network streaming, and seamless in-place GitHub updates.**
 
 Luma Player combines an on-device video library with a resilient playback engine powered by AndroidX Media3 and built-in FFmpeg audio decoding. It is designed to play virtually any local video or online stream smoothly without stalls, silent audio tracks, or crashes.
 
-> **Latest Release (`v3.1.0`):** Download the installable **`LumaPlayer-v3.1.0.apk`** directly from this repository's [**GitHub Releases**](https://github.com/tamimpro/LumaPlayer/releases/latest) page.
+> **Latest Release (`v3.2.0`):** Download the installable **`LumaPlayer-v3.2.0.apk`** directly from this repository's [**GitHub Releases**](https://github.com/tamimpro/LumaPlayer/releases/latest) page.
 
-## What's New in v3.1.0
+## What's New in v3.2.0
 
-- **Background Play Cancel Crash Fixed:** Eliminated `ForegroundServiceDidNotStartInTimeException` and player-teardown race crashes when canceling or toggling off background audio playback, with instant one-tap background audio cancellation.
-- **High-Visibility Minimal In-Player Controls:** Upgraded the in-player HUD with frosted obsidian glass pills, deeper edge contrast gradients, a unified minimal floating bottom control dock (`Lock`, `Speed`, `BG`, `PiP`, `Aspect`, `Rotate`), and proper system navigation bar insets so options stay clearly visible on bright and dark scenes alike.
-- **In-App GitHub Releases Updater:** Automatically checks GitHub Releases on app launch when connected to the internet, adds **Check for Updates** in Settings, downloads the APK in-app with a smooth animated progress bar and live speed/MB readout, requests Unknown App Sources permission when needed, and launches the Android installer automatically.
+- **Seamless In-Place Updates Without Uninstalling:** GitHub Actions now restores the repository's deterministic signing keystore (`debug.keystore.base64`) on every build so future release APKs upgrade cleanly in-place without requiring uninstallation. The in-app updater also bypasses HTTP caches and compares both `/releases/latest` and `/releases` to guarantee every new release is detected immediately.
+- **Professional Cinema Studio Header:** Elevated obsidian-espresso gradient top headers with a subtle champagne-gold bottom hairline across all screens (Folders, Videos, Playlists, Stream, Folder Details, Settings, and Advanced Settings) for clear contrast and studio polish in both Light and AMOLED Dark themes.
+- **Smooth Motion & Tactile Feedback Everywhere:** Added zoom-and-glide transitions when opening folders, loading videos into the player, and navigating Settings / Advanced Settings, animated video-thumbnail loading reveals, cascading list animations, and spring press feedback across every clickable option.
 
-## Included from v3.0
+## Included from v3.0 – v3.1
 
+- **In-App GitHub Releases Updater & Background Play Fix:** Automatically checks GitHub Releases on launch when online, downloads the APK in-app with a smooth animated progress bar and speed readout, handles Unknown App Sources permission, and includes crash-free one-tap background audio cancellation.
 - **Universal Video & Audio Codec Engine (FFmpeg Built-In):** Full playback for MP4, MKV, WebM, AVI, MOV, FLV, TS/M2TS, M4V, 3GP, ASF, VOB, RMVB, and MXF containers plus HLS, MPEG-DASH, SmoothStreaming, and RTSP streams—with bundled FFmpeg decoding for **AC3, E-AC3 (Dolby Digital+), DTS, DTS-HD, TrueHD, MLP, FLAC, ALAC, Opus, Vorbis, WMA, MP2, MP3, AAC, and PCM** in-video audio tracks.
 - **Lag-Free Online Streaming & Anti-Stall Watchdog:** True bandwidth-adaptive ABR streaming, shared OkHttp connection pooling, chunkless HLS start, deadlock-free progressive disk caching, and an automatic 3-tier anti-stall watchdog that detects buffering or frozen-frame stalls and self-recovers seamlessly.
 - **Anti-Crash & Memory Shield:** Sanitizes custom HTTP headers/URIs, caps image memory with `onTrimMemory()` trimming, isolates AudioFX HAL failures, and automatically falls back to Software/FFmpeg decoding when hardware codecs fail.

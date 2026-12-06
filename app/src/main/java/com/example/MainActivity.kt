@@ -88,6 +88,7 @@ import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.DeleteVideoConfirmDialog
 import com.example.ui.components.LumaBrandMark
+import com.example.ui.components.LumaStudioHeader
 import com.example.ui.components.MoveVideoDialog
 import com.example.ui.components.RenameVideoDialog
 import com.example.ui.components.StorageAccessPromptDialog
@@ -102,6 +103,8 @@ import com.example.ui.screens.StreamScreen
 import com.example.ui.screens.VideosScreen
 import com.example.ui.theme.LumaMotion
 import com.example.ui.theme.LumaPlayerTheme
+import com.example.ui.theme.StudioHeaderTitle
+import com.example.ui.theme.lumaPressScale
 import com.example.ui.viewmodel.MainViewModel
 
 private const val ROUTE_FOLDERS = "folders"
@@ -329,7 +332,9 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                                 )
                             },
                             label = { Text(tab.label) },
-                            modifier = Modifier.testTag(tab.testTag)
+                            modifier = Modifier
+                                .lumaPressScale(0.92f)
+                                .testTag(tab.testTag)
                         )
                     }
                 }
@@ -337,15 +342,18 @@ private fun LumaMainApp(viewModel: MainViewModel) {
 
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets.navigationBars,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     if (isTopLevelTab) {
-                        TopAppBar(
+                        LumaStudioHeader(
                             title = { LumaBrandMark() },
                             actions = {
                                 IconButton(
                                     onClick = { viewModel.cycleThemeQuick() },
-                                    modifier = Modifier.testTag("theme_quick_toggle")
+                                    modifier = Modifier
+                                        .lumaPressScale(0.86f)
+                                        .testTag("theme_quick_toggle")
                                 ) {
                                     AnimatedContent(
                                         targetState = settings.themeMode == AppThemeMode.LIGHT,
@@ -361,23 +369,24 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                                             } else {
                                                 Icons.Outlined.LightMode
                                             },
-                                            contentDescription = "Switch theme"
+                                            contentDescription = "Switch theme",
+                                            tint = StudioHeaderTitle
                                         )
                                     }
                                 }
                                 IconButton(
                                     onClick = { navController.navigate(ROUTE_SETTINGS) },
-                                    modifier = Modifier.testTag("open_settings_button")
+                                    modifier = Modifier
+                                        .lumaPressScale(0.86f)
+                                        .testTag("open_settings_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Settings,
-                                        contentDescription = "Settings"
+                                        contentDescription = "Settings",
+                                        tint = StudioHeaderTitle
                                     )
                                 }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background
-                            )
+                            }
                         )
                     }
                 },
@@ -413,7 +422,9 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
                                         indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                     ),
-                                    modifier = Modifier.testTag(tab.testTag)
+                                    modifier = Modifier
+                                        .lumaPressScale(0.92f)
+                                        .testTag(tab.testTag)
                                 )
                             }
                         }
@@ -530,7 +541,13 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                             )
                         }
 
-                        composable(ROUTE_SETTINGS) {
+                        composable(
+                            route = ROUTE_SETTINGS,
+                            enterTransition = { LumaMotion.settingsEnter() },
+                            exitTransition = { LumaMotion.screenExit() },
+                            popEnterTransition = { LumaMotion.screenPopEnter() },
+                            popExitTransition = { LumaMotion.settingsPopExit() }
+                        ) {
                             SettingsScreen(
                                 settings = settings,
                                 storageAccess = storageAccess,
@@ -543,7 +560,13 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                             )
                         }
 
-                        composable(ROUTE_ADVANCED_SETTINGS) {
+                        composable(
+                            route = ROUTE_ADVANCED_SETTINGS,
+                            enterTransition = { LumaMotion.screenEnter() },
+                            exitTransition = { LumaMotion.screenExit() },
+                            popEnterTransition = { LumaMotion.screenPopEnter() },
+                            popExitTransition = { LumaMotion.screenPopExit() }
+                        ) {
                             AdvancedSettingsScreen(
                                 settings = settings,
                                 viewModel = viewModel,
@@ -556,7 +579,11 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                             arguments = listOf(
                                 navArgument("folderUri") { type = NavType.StringType },
                                 navArgument("folderName") { type = NavType.StringType }
-                            )
+                            ),
+                            enterTransition = { LumaMotion.folderEnter() },
+                            exitTransition = { LumaMotion.folderExit() },
+                            popEnterTransition = { LumaMotion.folderPopEnter() },
+                            popExitTransition = { LumaMotion.folderPopExit() }
                         ) { entry ->
                             val folderUri = Uri.decode(entry.arguments?.getString("folderUri").orEmpty())
                             val folderName = Uri.decode(entry.arguments?.getString("folderName").orEmpty())
@@ -584,7 +611,11 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                             arguments = listOf(
                                 navArgument("playlistId") { type = NavType.LongType },
                                 navArgument("playlistName") { type = NavType.StringType }
-                            )
+                            ),
+                            enterTransition = { LumaMotion.folderEnter() },
+                            exitTransition = { LumaMotion.folderExit() },
+                            popEnterTransition = { LumaMotion.folderPopEnter() },
+                            popExitTransition = { LumaMotion.folderPopExit() }
                         ) { entry ->
                             val playlistId = entry.arguments?.getLong("playlistId") ?: -1L
                             val playlistName = Uri.decode(entry.arguments?.getString("playlistName").orEmpty())
@@ -608,7 +639,13 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                             )
                         }
 
-                        composable(ROUTE_FAVORITES_DETAIL) {
+                        composable(
+                            route = ROUTE_FAVORITES_DETAIL,
+                            enterTransition = { LumaMotion.folderEnter() },
+                            exitTransition = { LumaMotion.folderExit() },
+                            popEnterTransition = { LumaMotion.folderPopEnter() },
+                            popExitTransition = { LumaMotion.folderPopExit() }
+                        ) {
                             CollectionDetailScreen(
                                 title = "Favourites",
                                 subtitle = "${favoriteVideos.size} starred video(s)",
@@ -624,7 +661,13 @@ private fun LumaMainApp(viewModel: MainViewModel) {
                             )
                         }
 
-                        composable(ROUTE_HISTORY_DETAIL) {
+                        composable(
+                            route = ROUTE_HISTORY_DETAIL,
+                            enterTransition = { LumaMotion.folderEnter() },
+                            exitTransition = { LumaMotion.folderExit() },
+                            popEnterTransition = { LumaMotion.folderPopEnter() },
+                            popExitTransition = { LumaMotion.folderPopExit() }
+                        ) {
                             CollectionDetailScreen(
                                 title = "Playback History",
                                 subtitle = "Automatic resume timestamps · 100% private",

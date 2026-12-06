@@ -40,6 +40,14 @@ val LightSecondaryContainer = Color(0xFFF3E2CE)
 val LightOnBackground = Color(0xFF1A1714)
 val LightOnSurfaceVariant = Color(0xFF5C554C)
 
+// Professional Cinema Studio Header Tokens (Elevated contrast in both Light & AMOLED Dark)
+val StudioHeaderStart = Color(0xFF13110F)
+val StudioHeaderMid = Color(0xFF1D1814)
+val StudioHeaderEnd = Color(0xFF261F17)
+val StudioHeaderTitle = Color(0xFFF8F5EE)
+val StudioHeaderSubtitle = Color(0xFFBDB3A6)
+val StudioHeaderAccentBorder = Color(0x66F5A623)
+
 // Semantic Accents
 val HwDecodeGreen = Color(0xFF22C55E)
 val BoostAmber = Color(0xFFF5A623)
